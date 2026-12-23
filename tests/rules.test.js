@@ -19,6 +19,9 @@ after(() => env?.cleanup())
 test('完整流程的權限', async () => {
   await assertSucceeds(setDoc(ref('host'), { hostUid: 'host', title: 't', budget: '300', date: '2026-12-25', status: 'open' }))
   for (const u of ['host', 'b', 'c']) await assertSucceeds(setDoc(ref(u, 'members', u), { nickname: u }))
+  await assertSucceeds(setDoc(ref('b', 'members', 'b'), { nickname: 'b' })) // 重送相同內容
+  await assertFails(setDoc(ref('b', 'members', 'b'), { nickname: '改名' }))
+  await assertFails(setDoc(ref('c', 'members', 'b'), { nickname: 'b' }))
   await assertFails(setDoc(ref('b', 'members', 'x'), { nickname: '冒名' }))
   await assertFails(status('b', 'locked'))
   await assertFails(status('host', 'revealed'))
@@ -46,6 +49,7 @@ test('完整流程的權限', async () => {
   await assertSucceeds(status('host', 'guessing'))
   await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'b' }))
   await assertSucceeds(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' }))
+  await assertSucceeds(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' })) // 重送相同內容
   await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'c' }))
   await assertFails(getDoc(ref('c', 'guesses', 'b')))
 

@@ -29,6 +29,8 @@ service cloud.firestore {
           && request.resource.data.nickname is string
           && request.resource.data.nickname.size() >= 1
           && request.resource.data.nickname.size() <= 12;
+        // 網路不穩時 SDK 會重送同一筆寫入，第二次會被當成 update；內容完全相同才放行
+        allow update: if signedIn() && request.auth.uid == uid && request.resource.data == resource.data;
         allow delete: if signedIn() && room().status == 'open' && (request.auth.uid == uid || isHost());
       }
 
@@ -51,6 +53,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['giverUid'])
           && request.resource.data.giverUid != uid
           && isMemberId(request.resource.data.giverUid);
+        // 同 members：只允許重送相同內容，猜測本身仍不可修改
+        allow update: if signedIn() && request.auth.uid == uid && request.resource.data == resource.data;
       }
     }
   }
