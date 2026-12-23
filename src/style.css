@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+body { @apply min-h-screen bg-emerald-950 text-slate-800; }
+.card { @apply rounded-2xl bg-white p-5 shadow-lg space-y-3; }
+.field { @apply w-full rounded-lg border border-slate-300 px-3 py-2; }
+.btn { @apply w-full cursor-pointer rounded-lg bg-red-600 px-4 py-2 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40; }
+.btn-sub { @apply cursor-pointer rounded-lg border border-slate-300 px-3 py-1 text-sm disabled:opacity-40; }

@@ -1,0 +1,28 @@
+# 聖誕扭蛋交換禮物
+
+Vue 3 + Tailwind + Firebase（匿名登入 + Firestore），部署在 GitHub Pages。
+
+## 上線步驟
+1. Firebase 主控台建立專案，新增「網頁」應用程式
+2. Authentication → 登入方式 → 啟用「匿名」
+3. Authentication → 設定 → 授權網域，加入 `你的帳號.github.io`
+4. 建立 Firestore 資料庫，把 `firestore.rules` 全部貼到「規則」分頁並發布
+5. GitHub repo → Settings → Secrets and variables → Actions → **Variables**，新增 `.env.example` 裡的四個變數
+6. Settings → Pages → Source 選 **GitHub Actions**，推到 `main`
+
+## 本機開發
+    cp .env.example .env.local   # 填入設定值
+    npm install
+    npm run dev
+
+## 測試
+    npm test              # 抽籤邏輯
+    npm run test:rules    # 安全規則（需要 Java 21+，首次會下載模擬器）
+
+## 使用方式
+主辦人建立房間 → 把邀請連結貼到群組 → 大家加入 → 開始抽籤 → 各自轉扭蛋
+→ 交換當天開放猜測 → 揭曉
+
+## 限制
+- 身分綁在瀏覽器上；LINE 內建瀏覽器和 Safari 算不同人。邀請訊息請提醒大家固定用同一個瀏覽器
+- 抽籤在主辦人瀏覽器計算，懂開發者工具的主辦人可以偷看

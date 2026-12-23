@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{roomId} {
+      function room() { return get(/databases/$(database)/documents/rooms/$(roomId)).data; }
+      function signedIn() { return request.auth != null; }
+      function isHost() { return signedIn() && room().hostUid == request.auth.uid; }
+      function isMemberId(id) { return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(id)); }
+      function isMember() { return signedIn() && isMemberId(request.auth.uid); }
+      function step(from, to) { return resource.data.status == from && request.resource.data.status == to; }
+
+      // 房間代碼是隨機長字串：知道代碼可讀單一房間，但不能列出所有房間
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['hostUid', 'title', 'budget', 'date', 'status'])
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.status == 'open';
+      // 主辦人只能依序推進狀態
+      allow update: if signedIn() && resource.data.hostUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (step('open', 'locked') || step('locked', 'open') || step('locked', 'drawn')
+            || step('drawn', 'guessing') || step('guessing', 'revealed'));
+
+      match /members/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || isMember() || isHost());
+        allow list: if isMember() || isHost();
+        allow create: if signedIn() && request.auth.uid == uid && room().status == 'open'
+          && request.resource.data.keys().hasOnly(['nickname'])
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() >= 1
+          && request.resource.data.nickname.size() <= 12;
+        allow delete: if signedIn() && room().status == 'open' && (request.auth.uid == uid || isHost());
+      }
+
+      match /exclusions/{id} {
+        allow read: if isHost();
+        allow create, delete: if isHost() && room().status == 'open';
+      }
+
+      // 揭曉前只有送禮者本人讀得到自己的結果
+      match /results/{giver} {
+        allow read: if isMember() && (request.auth.uid == giver || room().status == 'revealed');
+        // 只能在「locked → drawn」的同一個 batch 寫入，之後不可修改
+        allow create: if isHost() && room().status == 'locked'
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'drawn';
+      }
+
+      match /guesses/{uid} {
+        allow read: if isMember() && (request.auth.uid == uid || room().status == 'revealed');
+        allow create: if isMember() && request.auth.uid == uid && room().status == 'guessing'
+          && request.resource.data.keys().hasOnly(['giverUid'])
+          && request.resource.data.giverUid != uid
+          && isMemberId(request.resource.data.giverUid);
+      }
+    }
+  }
+}

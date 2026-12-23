@@ -1,0 +1,56 @@
+import { test, before, after } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
+import { doc, getDoc, getDocs, setDoc, updateDoc, collection, writeBatch } from 'firebase/firestore'
+
+let env
+const as = (uid) => env.authenticatedContext(uid).firestore()
+const ref = (uid, ...p) => doc(as(uid), 'rooms', 'r1', ...p)
+const status = (uid, s) => updateDoc(ref(uid), { status: s })
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-xmas',
+    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+  })
+})
+after(() => env?.cleanup())
+
+test('完整流程的權限', async () => {
+  await assertSucceeds(setDoc(ref('host'), { hostUid: 'host', title: 't', budget: '300', date: '2026-12-25', status: 'open' }))
+  for (const u of ['host', 'b', 'c']) await assertSucceeds(setDoc(ref(u, 'members', u), { nickname: u }))
+  await assertFails(setDoc(ref('b', 'members', 'x'), { nickname: '冒名' }))
+  await assertFails(status('b', 'locked'))
+  await assertFails(status('host', 'revealed'))
+  await assertFails(setDoc(ref('host', 'results', 'host'), { receiverUid: 'b' }))
+
+  await assertSucceeds(status('host', 'locked'))
+  await assertFails(setDoc(ref('d', 'members', 'd'), { nickname: '遲到' }))
+
+  const db = as('host')
+  const batch = writeBatch(db)
+  for (const [g, r] of [['host', 'b'], ['b', 'c'], ['c', 'host']]) {
+    batch.set(doc(db, 'rooms/r1/results', g), { receiverUid: r })
+  }
+  batch.update(doc(db, 'rooms/r1'), { status: 'drawn' })
+  await assertSucceeds(batch.commit())
+
+  await assertSucceeds(getDoc(ref('b', 'results', 'b')))
+  await assertFails(getDoc(ref('b', 'results', 'c')))
+  await assertFails(getDoc(ref('host', 'results', 'b')))
+  await assertFails(getDocs(collection(as('host'), 'rooms/r1/results')))
+  await assertFails(setDoc(ref('host', 'results', 'host'), { receiverUid: 'c' }))
+  await assertFails(status('host', 'open'))
+
+  await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' }))
+  await assertSucceeds(status('host', 'guessing'))
+  await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'b' }))
+  await assertSucceeds(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' }))
+  await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'c' }))
+  await assertFails(getDoc(ref('c', 'guesses', 'b')))
+
+  await assertSucceeds(status('host', 'revealed'))
+  await assertSucceeds(getDocs(collection(as('b'), 'rooms/r1/results')))
+  await assertSucceeds(getDocs(collection(as('c'), 'rooms/r1/guesses')))
+  await assertFails(getDocs(collection(as('outsider'), 'rooms/r1/results')))
+})
