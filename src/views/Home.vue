@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createRoom } from '../room'
@@ -14,7 +14,7 @@ async function submit() {
   try {
     router.push(`/room/${await createRoom({ ...form, nickname: form.nickname.trim() })}`)
   } catch (e) {
-    error.value = e.message
+    error.value = (e as Error).message
   } finally {
     busy.value = false
   }

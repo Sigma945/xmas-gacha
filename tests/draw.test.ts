@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draw } from '../src/draw.js'
+import { draw } from '../src/draw.ts'
 
 test('不會抽到自己、每人剛好收一份、遵守互斥', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']

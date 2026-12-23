@@ -1,12 +1,12 @@
 import { test, before, after } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
+import { initializeTestEnvironment, assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { doc, getDoc, getDocs, setDoc, updateDoc, collection, writeBatch } from 'firebase/firestore'
 
-let env
-const as = (uid) => env.authenticatedContext(uid).firestore()
-const ref = (uid, ...p) => doc(as(uid), 'rooms', 'r1', ...p)
-const status = (uid, s) => updateDoc(ref(uid), { status: s })
+let env: RulesTestEnvironment
+const as = (uid: string) => env.authenticatedContext(uid).firestore()
+const ref = (uid: string, ...p: string[]) => doc(as(uid), 'rooms', 'r1', ...p)
+const status = (uid: string, s: string) => updateDoc(ref(uid), { status: s })
 
 before(async () => {
   env = await initializeTestEnvironment({

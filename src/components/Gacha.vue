@@ -1,9 +1,9 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 
-const props = defineProps({ name: String, storageKey: String })
+const props = defineProps<{ name: string, storageKey: string }>()
 const read = () => { try { return localStorage.getItem(props.storageKey) === '1' } catch { return false } }
-const step = ref(read() ? 'open' : 'idle') // idle → spinning → capsule → open
+const step = ref<'idle' | 'spinning' | 'capsule' | 'open'>(read() ? 'open' : 'idle') // idle → spinning → capsule → open
 
 function spin() {
   step.value = 'spinning'
