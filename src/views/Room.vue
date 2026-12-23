@@ -93,6 +93,7 @@ async function copyLink() {
   await navigator.clipboard.writeText(location.href)
   copied.value = true
 }
+const hasPair = (a: string, b: string) => exclusions.value.some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))
 function addPair() {
   const { a, b } = pair.value
   run(() => api.addExclusion(props.id, a, b))
@@ -171,7 +172,7 @@ const winners = computed(() => guesses.value.filter(isCorrect).map((g) => nameOf
             <option value="" disabled>選人</option>
             <option v-for="m in members" :key="m.id" :value="m.id">{{ m.nickname }}</option>
           </select>
-          <button class="btn-sub" :disabled="!pair.a || !pair.b || pair.a === pair.b">新增</button>
+          <button class="btn-sub" :disabled="!pair.a || !pair.b || pair.a === pair.b || hasPair(pair.a, pair.b)">新增</button>
         </form>
         <button class="btn" :disabled="busy || members.length < 3" @click="run(() => api.startDraw(id))">開始抽籤（至少 3 人）</button>
       </template>
