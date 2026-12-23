@@ -17,7 +17,11 @@ before(async () => {
 after(() => env?.cleanup())
 
 test('完整流程的權限', async () => {
-  await assertSucceeds(setDoc(ref('host'), { hostUid: 'host', title: 't', budget: '300', date: '2026-12-25', status: 'open' }))
+  const roomData = { hostUid: 'host', title: 't', budget: '300', date: '2026-12-25', status: 'open' }
+  await assertSucceeds(setDoc(ref('host'), roomData))
+  await assertSucceeds(setDoc(ref('host'), roomData)) // 重送相同內容
+  await assertFails(setDoc(ref('host'), { ...roomData, title: '改' }))
+  await assertFails(setDoc(ref('b'), roomData))
   for (const u of ['host', 'b', 'c']) await assertSucceeds(setDoc(ref(u, 'members', u), { nickname: u }))
   await assertSucceeds(setDoc(ref('b', 'members', 'b'), { nickname: 'b' })) // 重送相同內容
   await assertFails(setDoc(ref('b', 'members', 'b'), { nickname: '改名' }))
@@ -27,7 +31,12 @@ test('完整流程的權限', async () => {
   await assertFails(status('host', 'revealed'))
   await assertFails(setDoc(ref('host', 'results', 'host'), { receiverUid: 'b' }))
 
+  await assertSucceeds(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'c' }))
+  await assertSucceeds(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'c' })) // 重送相同內容
+  await assertFails(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'host' }))
+
   await assertSucceeds(status('host', 'locked'))
+  await assertSucceeds(status('host', 'locked')) // 重送相同內容
   await assertFails(setDoc(ref('d', 'members', 'd'), { nickname: '遲到' }))
 
   const db = as('host')
@@ -43,6 +52,7 @@ test('完整流程的權限', async () => {
   await assertFails(getDoc(ref('host', 'results', 'b')))
   await assertFails(getDocs(collection(as('host'), 'rooms/r1/results')))
   await assertFails(setDoc(ref('host', 'results', 'host'), { receiverUid: 'c' }))
+  await assertFails(setDoc(ref('host', 'results', 'b'), { receiverUid: 'c' })) // 不能用重寫試出結果
   await assertFails(status('host', 'open'))
 
   await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' }))

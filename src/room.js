@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, deleteDoc, doc, getDocsFromServer, setDoc, updateDoc, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import { db, ensureUser } from './firebase'
 import { draw } from './draw'
@@ -36,6 +36,8 @@ export async function startDraw(id) {
     batch.update(roomRef(id), { status: 'drawn' })
     await batch.commit()
   } catch (e) {
+    // 網路重送時 batch 其實已成功、只有重送被拒（results 不開放重寫，避免主辦人試寫偷看結果）
+    if ((await getDocFromServer(roomRef(id))).get('status') === 'drawn') return
     await setStatus(id, 'open')
     throw e
   }

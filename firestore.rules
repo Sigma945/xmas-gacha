@@ -20,6 +20,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && (step('open', 'locked') || step('locked', 'open') || step('locked', 'drawn')
             || step('drawn', 'guessing') || step('guessing', 'revealed'));
+      // 網路重送（建立房間、推進狀態）：內容完全相同才放行
+      allow update: if signedIn() && resource.data.hostUid == request.auth.uid && request.resource.data == resource.data;
 
       match /members/{uid} {
         allow get: if signedIn() && (request.auth.uid == uid || isMember() || isHost());
@@ -37,6 +39,7 @@ service cloud.firestore {
       match /exclusions/{id} {
         allow read: if isHost();
         allow create, delete: if isHost() && room().status == 'open';
+        allow update: if isHost() && request.resource.data == resource.data; // 網路重送
       }
 
       // 揭曉前只有送禮者本人讀得到自己的結果
