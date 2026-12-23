@@ -1,7 +1,23 @@
 @import "tailwindcss";
 
+:root {
+  --motion-out: cubic-bezier(0.23, 1, 0.32, 1);    /* 進場、按壓回饋：起步快、收尾柔 */
+  --motion-bounce: cubic-bezier(0.3, 1.6, 0.5, 1); /* 扭蛋掉落、名字彈出：稍微超過再彈回 */
+}
+
 body { @apply min-h-screen bg-emerald-950 text-slate-800; }
 .card { @apply rounded-2xl bg-white p-5 shadow-lg space-y-3; }
 .field { @apply w-full rounded-lg border border-slate-300 px-3 py-2; }
 .btn { @apply w-full cursor-pointer rounded-lg bg-red-600 px-4 py-2 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40; }
 .btn-sub { @apply cursor-pointer rounded-lg border border-slate-300 px-3 py-1 text-sm disabled:opacity-40; }
+.btn, .btn-sub { transition: transform 160ms var(--motion-out); }
+.btn:active:not(:disabled), .btn-sub:active:not(:disabled) { transform: scale(0.97); }
+.rise { animation: rise 400ms var(--motion-out) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.join-enter-from { opacity: 0; transform: translateY(4px); }
+.join-enter-active { transition: opacity 200ms var(--motion-out), transform 200ms var(--motion-out); }
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: fade 200ms ease both; animation-delay: 0s !important; }
+  .join-enter-from { transform: none; }
+}
+@keyframes fade { from { opacity: 0; } }

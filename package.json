@@ -5,7 +5,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/draw.test.ts",
+    "test": "node --test tests/draw.test.ts tests/balls.test.ts",
     "dev": "vite",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",

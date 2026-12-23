@@ -105,6 +105,7 @@ function confirmReveal() {
 
 const isCorrect = (g: WithId<Guess>) => results.value.find((r) => r.id === g.giverUid)?.receiverUid === g.id
 const winners = computed(() => guesses.value.filter(isCorrect).map((g) => nameOf(g.id)))
+const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math.min(i, 8)) * 120)}ms` }) // 揭曉名單逐行出現，間隔遞減
 </script>
 
 <template>
@@ -144,19 +145,19 @@ const winners = computed(() => guesses.value.filter(isCorrect).map((g) => nameOf
     <section v-if="me && status === 'revealed'" class="card">
       <h3 class="font-bold">🎉 揭曉</h3>
       <ul class="space-y-1">
-        <li v-for="r in results" :key="r.id">{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</li>
+        <li v-for="(r, i) in results" :key="r.id" class="rise" :style="riseDelay(i)">{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</li>
       </ul>
-      <p class="font-bold">神偵探：{{ winners.length ? winners.join('、') : '沒有人猜中' }}</p>
+      <p class="rise font-bold" :style="riseDelay(results.length)">神偵探：{{ winners.length ? winners.join('、') : '沒有人猜中' }}</p>
     </section>
 
     <section v-if="(me || isHost) && status !== 'revealed'" class="card">
       <h3 class="font-bold">參加者（{{ members.length }}）</h3>
-      <ul class="space-y-1">
+      <TransitionGroup tag="ul" name="join" class="space-y-1">
         <li v-for="m in members" :key="m.id" class="flex justify-between">
           <span>{{ m.nickname }}<small v-if="m.id === uid">（你）</small></span>
           <button v-if="isHost && status === 'open' && m.id !== uid" class="btn-sub" @click="run(() => api.kick(id, m.id))">移除</button>
         </li>
-      </ul>
+      </TransitionGroup>
     </section>
 
     <section v-if="isHost && status !== 'revealed'" class="card border-4 border-amber-400">
