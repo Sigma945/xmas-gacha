@@ -8,7 +8,7 @@ Vue 3 + Tailwind + Firebase（匿名登入 + Firestore），部署在 GitHub Pag
 3. Authentication → 設定 → 授權網域，加入 `你的帳號.github.io`
 4. 建立 Firestore 資料庫，把 `firestore.rules` 全部貼到「規則」分頁並發布
 5. GitHub repo → Settings → Secrets and variables → Actions → **Variables**，新增 `.env.example` 裡的四個變數
-6. Settings → Pages → Source 選 **GitHub Actions**，推到 `main`
+6. Settings → Pages → Source 選 **GitHub Actions**，推到 `dev`
 
 ## 本機開發
     cp .env.example .env.local   # 填入設定值
