@@ -5,7 +5,7 @@
   --motion-bounce: cubic-bezier(0.3, 1.6, 0.5, 1); /* 扭蛋掉落、名字彈出：稍微超過再彈回 */
 }
 
-body { @apply min-h-screen bg-emerald-950 text-slate-800; }
+body { @apply min-h-screen bg-emerald-800 text-slate-800; }
 .card { @apply rounded-2xl bg-white p-5 shadow-lg space-y-3; }
 .field { @apply w-full rounded-lg border border-slate-300 px-3 py-2; }
 .btn { @apply w-full cursor-pointer rounded-lg bg-red-600 px-4 py-2 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40; }
@@ -13,6 +13,36 @@ body { @apply min-h-screen bg-emerald-950 text-slate-800; }
 .btn, .btn-sub { transition: transform 160ms var(--motion-out); }
 .btn:active:not(:disabled), .btn-sub:active:not(:disabled) { transform: scale(0.97); }
 summary::-webkit-details-marker { display: none; } /* Safari 的展開三角形，按鈕本身已有文字 */
+/* 飄雪：重複的雪花圖塊，每層往下移一個圖塊高度後無縫重來；只動 translate / transform，交給 GPU，不佔主執行緒。
+   背景兩層白點在卡片後面（遠：小、淡、慢；近：大、亮、快），圖塊大小不成倍數，看起來不會排成格子。
+   手機上卡片幾乎占滿畫面，所以另有一層稀疏的前景雪花飄過內容上方，點不到、不擋操作 */
+.snow, .snow-front { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.snow::before, .snow::after { content: ''; position: absolute; inset: calc(-1 * var(--tile)) 0 0; animation: snow linear infinite; }
+.snow::before {
+  --tile: 290px; opacity: 0.7; animation-duration: 24s; background-size: var(--tile) var(--tile);
+  background-image:
+    radial-gradient(circle at 18px 24px, #fff 2px, transparent 2.5px), radial-gradient(circle at 97px 141px, #fff 2px, transparent 2.5px),
+    radial-gradient(circle at 163px 37px, #fff 2px, transparent 2.5px), radial-gradient(circle at 251px 205px, #fff 2px, transparent 2.5px),
+    radial-gradient(circle at 44px 238px, #fff 2px, transparent 2.5px), radial-gradient(circle at 212px 103px, #fff 2px, transparent 2.5px),
+    radial-gradient(circle at 128px 267px, #fff 2px, transparent 2.5px), radial-gradient(circle at 66px 89px, #fff 2px, transparent 2.5px),
+    radial-gradient(circle at 271px 58px, #fff 2px, transparent 2.5px);
+}
+.snow::after {
+  --tile: 430px; opacity: 0.95; animation-duration: 16s; background-size: var(--tile) var(--tile);
+  background-image:
+    radial-gradient(circle at 40px 70px, #fff 3.5px, transparent 4px), radial-gradient(circle at 233px 31px, #fff 3.5px, transparent 4px),
+    radial-gradient(circle at 377px 214px, #fff 3.5px, transparent 4px), radial-gradient(circle at 141px 319px, #fff 3.5px, transparent 4px),
+    radial-gradient(circle at 296px 388px, #fff 3.5px, transparent 4px), radial-gradient(circle at 92px 187px, #fff 3px, transparent 3.5px),
+    radial-gradient(circle at 320px 122px, #fff 3px, transparent 3.5px);
+}
+/* 前景：左右多留 24px，左右晃的時候邊緣不會露出空白 */
+.snow-front::before {
+  --tile: 520px; content: ''; position: absolute; inset: calc(-1 * var(--tile)) -24px 0;
+  background: url('./assets/snowflakes.svg') 0 0 / var(--tile) var(--tile);
+  animation: snow 14s linear infinite, snow-sway 3s ease-in-out infinite alternate;
+}
+@keyframes snow { to { translate: 0 var(--tile); } }
+@keyframes snow-sway { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
 .rise { animation: rise 400ms var(--motion-out) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 /* 猜禮物揭曉：禮物名稱彈出（數值同扭蛋打開的 pop），等它彈完，判定結果再像蓋章一樣蓋下 */
@@ -25,5 +55,7 @@ summary::-webkit-details-marker { display: none; } /* Safari 的展開三角形�
 @media (prefers-reduced-motion: reduce) {
   .rise, .answer-pop, .stamp { animation: fade 200ms ease both; animation-delay: 0s !important; }
   .join-enter-from { transform: none; }
+  .snow::before, .snow::after { animation: none; } /* 雪停在原地，只留點點 */
+  .snow-front { display: none; } /* 不動的雪花蓋在內容上只會礙眼 */
 }
 @keyframes fade { from { opacity: 0; } }
