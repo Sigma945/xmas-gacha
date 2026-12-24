@@ -4,7 +4,7 @@ import {
   collection, doc, onSnapshot,
   type DocumentReference, type DocumentSnapshot, type Query, type QuerySnapshot, type Unsubscribe,
 } from 'firebase/firestore'
-import { db, ensureUser } from '../firebase'
+import { db, ensureUser, errorText } from '../firebase'
 import * as api from '../room'
 import type { Gift, Guess, Hint, Member, Received, Result, Room } from '../room'
 import { HINT_PATTERN, deleteAt, isHint, judge, type Exclusion, type Verdict } from '../draw'
@@ -58,12 +58,13 @@ function watchRef(key: string, ref_: Query, apply: (s: QuerySnapshot) => void): 
 function watchRef(key: string, ref_: DocumentReference | Query, apply: (s: DocumentSnapshot & QuerySnapshot) => void) {
   if (unsubs[key]) return
   const next = (s: DocumentSnapshot | QuerySnapshot) => {
-    // 等伺服器確認寫入後才套用，否則接著訂閱的資料會被安全規則擋掉
-    if (!s.metadata.hasPendingWrites) apply(s as DocumentSnapshot & QuerySnapshot)
+    // 等伺服器確認寫入後才套用，否則接著訂閱的資料會被安全規則擋掉；
+    // 本機快取的舊資料也不套用（狀態可能過期，例如已被踢出還顯示成員），等伺服器確認是最新的再顯示
+    if (!s.metadata.hasPendingWrites && !s.metadata.fromCache) apply(s as DocumentSnapshot & QuerySnapshot)
   }
   const fail = (e: Error) => {
     delete unsubs[key] // 允許之後重新訂閱
-    if (!roomGone.value) error.value = e.message // 房間被刪除時其他訂閱也會失敗，保留「已刪除」的說明
+    if (!roomGone.value) error.value = errorText(e) // 房間被刪除時其他訂閱也會失敗，保留「已刪除」的說明
   }
   const opts = { includeMetadataChanges: true }
   // onSnapshot 的多載不接受聯集型別，依種類分開呼叫
@@ -82,7 +83,7 @@ ensureUser().then((user) => {
     if (!room.value) error.value = '找不到這個房間：揭曉超過 72 小時的房間會自動刪除，或是連結有誤。'
   })
   watchRef('me', path('members', user.uid), (s) => (me.value = one<Member>(s)))
-}).catch((e) => (error.value = e.message))
+}).catch((e) => (error.value = errorText(e)))
 
 // 依身分與狀態訂閱資料，避免讀取規則不允許的內容
 watch([status, me, isHost], () => {
@@ -118,7 +119,7 @@ onUnmounted(() => Object.values(unsubs).forEach((off) => off()))
 async function run(fn: () => Promise<unknown>) {
   busy.value = true
   error.value = ''
-  try { await fn() } catch (e) { error.value = (e as Error).message } finally { busy.value = false }
+  try { await fn() } catch (e) { error.value = errorText(e) } finally { busy.value = false }
 }
 async function copyLink() {
   await navigator.clipboard.writeText(location.href)

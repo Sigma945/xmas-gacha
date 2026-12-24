@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deleteAt, draw, handOver, isHint, judge } from '../src/draw.ts'
+import { deleteAt, draw, handOver, isHint, judge, quotaMessage, quotaResetAt } from '../src/draw.ts'
 
 test('不會抽到自己、每人剛好收一份、遵守互斥', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']
@@ -40,4 +40,20 @@ test('猜禮物答案寬鬆比對：猜中／差一點／沒猜中', () => {
 test('揭曉後 72 小時刪除房間', () => {
   // 使用者的例子：12/25 17:30:08 揭曉 → 12/28 17:30:08 刪除
   assert.equal(deleteAt(new Date('2026-12-25T17:30:08+08:00')).getTime(), new Date('2026-12-28T17:30:08+08:00').getTime())
+})
+
+test('免費額度在下一個太平洋時間午夜重置', () => {
+  const at = (now: string) => quotaResetAt(new Date(now)).toISOString()
+  // 冬令：台灣下午 4 點；還沒到就是當天，過了就是隔天
+  assert.equal(at('2026-12-25T10:00:00+08:00'), new Date('2026-12-25T16:00:00+08:00').toISOString())
+  assert.equal(at('2026-12-25T20:00:00+08:00'), new Date('2026-12-26T16:00:00+08:00').toISOString())
+  // 夏令：台灣下午 3 點
+  assert.equal(at('2026-07-01T12:00:00+08:00'), new Date('2026-07-01T15:00:00+08:00').toISOString())
+  // 日光節約時間切換當天凌晨（太平洋 01:30），下一個午夜已經是另一種時差
+  assert.equal(at('2026-11-01T08:30:00Z'), '2026-11-02T08:00:00.000Z')
+  assert.equal(at('2026-03-08T09:30:00Z'), '2026-03-09T07:00:00.000Z')
+})
+
+test('額度用完的提示帶出台灣時間的恢復日期和時間', () => {
+  assert.equal(quotaMessage(new Date('2026-12-25T20:00:00+08:00')), '今天的免費額度用完了，台灣時間 12/26 下午4:00 左右恢復')
 })

@@ -32,3 +32,4 @@ Vue 3 + Tailwind + Firebase（匿名登入 + Firestore），部署在 GitHub Pag
 - 身分綁在瀏覽器上；LINE 內建瀏覽器和 Safari 算不同人。邀請訊息請提醒大家固定用同一個瀏覽器
 - 抽籤在主辦人瀏覽器計算，懂開發者工具的主辦人可以偷看
 - repo 連續 60 天沒有 commit，GitHub 會暫停自動刪除的排程，要到 Actions → Delete expired rooms 手動重新啟用
+- Firebase 免費方案每天讀取 5 萬次，大約 40 間 7 人房間同一天交換就會用完；用完時網頁會顯示實際恢復的台灣時間（太平洋時間午夜重置：冬令下午 4 點、夏令下午 3 點）。估算見 `docs/superpowers/specs/2026-12-24-free-quota-design.md`

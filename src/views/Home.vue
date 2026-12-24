@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { errorText } from '../firebase'
 import { createRoom, type Mode } from '../room'
 
 const router = useRouter()
@@ -14,7 +15,7 @@ async function submit() {
   try {
     router.push(`/room/${await createRoom({ ...form, nickname: form.nickname.trim() })}`)
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = errorText(e)
   } finally {
     busy.value = false
   }

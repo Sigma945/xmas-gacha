@@ -54,3 +54,27 @@ export function judge(answer: string | undefined, gift: string): Verdict {
 // 揭曉後保留 72 小時，之後由 GitHub Actions 每小時的排程（scripts/cleanup.ts）刪除整個房間
 export const KEEP_HOURS = 72
 export const deleteAt = (revealedAt: Date) => new Date(revealedAt.getTime() + KEEP_HOURS * 3_600_000)
+
+// Firebase 免費方案的每日額度在太平洋時間午夜重置（台灣冬令下午 4 點、夏令下午 3 點）
+const DAY = 86_400_000
+const LA = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Los_Angeles', hourCycle: 'h23',
+  year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+})
+// 太平洋時間的時鐘讀數，當成 UTC 的毫秒數，方便直接加減
+const laClock = (d: Date) => {
+  const p = Object.fromEntries(LA.formatToParts(d).map((x) => [x.type, Number(x.value)]))
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
+}
+export function quotaResetAt(now = new Date()) {
+  const clock = laClock(now)
+  const midnight = Math.floor(clock / DAY) * DAY + DAY
+  const t = now.getTime() + midnight - clock // 先用現在的時差換算
+  return new Date(t + midnight - laClock(new Date(t))) // 午夜時差不同（日光節約時間切換當天）再修正
+}
+// 自己組字串：各瀏覽器格式化時夾的空白不一樣（Node 是 U+2009 細空白）
+const TPE = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+export function quotaMessage(now = new Date()) {
+  const p = Object.fromEntries(TPE.formatToParts(quotaResetAt(now)).map((x) => [x.type, x.value]))
+  return `今天的免費額度用完了，台灣時間 ${p.month}/${p.day} ${p.dayPeriod}${p.hour}:${p.minute} 左右恢復`
+}
