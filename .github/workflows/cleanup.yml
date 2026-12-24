@@ -1,0 +1,23 @@
+name: Delete expired rooms
+# 揭曉超過 72 小時的房間自動刪除（scripts/cleanup.ts）
+# 注意：公開 repo 連續 60 天沒有 commit，GitHub 會暫停排程，要到 Actions 頁面手動重新啟用
+on:
+  schedule:
+    - cron: '17 * * * *' # 每小時一次；避開整點，GitHub 整點的排程最容易延遲
+  workflow_dispatch: # 可在 Actions 頁面手動執行
+permissions:
+  contents: read
+concurrency:
+  group: cleanup
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      # firebase-admin 放在 dependencies，這裡不裝 devDependencies（firebase-tools 很大）
+      - run: npm ci --omit=dev
+      - run: node scripts/cleanup.ts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

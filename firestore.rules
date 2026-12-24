@@ -20,11 +20,13 @@ service cloud.firestore {
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.status == 'open'
         && request.resource.data.get('mode', 'people') in ['people', 'gift'];
-      // 主辦人只能依序推進狀態
+      // 主辦人只能依序推進狀態；揭曉時可一併記錄結束時間（必須是伺服器時間，GitHub Actions 依此在 72 小時後刪除房間）
       allow update: if signedIn() && resource.data.hostUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revealedAt'])
         && (step('open', 'locked') || step('locked', 'open') || step('locked', 'drawn')
-            || step('drawn', 'guessing') || step('guessing', 'revealed'));
+            || step('drawn', 'guessing') || step('guessing', 'revealed'))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['revealedAt'])
+            || (step('guessing', 'revealed') && request.resource.data.revealedAt == request.time));
       // 網路重送（建立房間、推進狀態）：內容完全相同才放行
       allow update: if signedIn() && resource.data.hostUid == request.auth.uid && request.resource.data == resource.data;
 

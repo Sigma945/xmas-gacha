@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draw, handOver, isHint, judge } from '../src/draw.ts'
+import { deleteAt, draw, handOver, isHint, judge } from '../src/draw.ts'
 
 test('不會抽到自己、每人剛好收一份、遵守互斥', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']
@@ -35,4 +35,9 @@ test('猜禮物答案寬鬆比對：猜中／差一點／沒猜中', () => {
   assert.equal(judge('杯，', '書，'), 'miss') // 共同的標點不算
   assert.equal(judge('！！', '保溫杯'), 'miss') // 只有標點等於沒填
   assert.equal(judge(undefined, '保溫杯'), 'miss')
+})
+
+test('揭曉後 72 小時刪除房間', () => {
+  // 使用者的例子：12/25 17:30:08 揭曉 → 12/28 17:30:08 刪除
+  assert.equal(deleteAt(new Date('2026-12-25T17:30:08+08:00')).getTime(), new Date('2026-12-28T17:30:08+08:00').getTime())
 })

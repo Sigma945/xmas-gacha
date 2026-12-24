@@ -9,6 +9,7 @@ Vue 3 + Tailwind + Firebase（匿名登入 + Firestore），部署在 GitHub Pag
 4. 建立 Firestore 資料庫，把 `firestore.rules` 全部貼到「規則」分頁並發布
 5. GitHub repo → Settings → Secrets and variables → Actions → **Variables**，新增 `.env.example` 裡的四個變數
 6. Settings → Pages → Source 選 **GitHub Actions**，推到 `dev`
+7. 自動刪除房間：Firebase 主控台 → 專案設定 → 服務帳戶 → 產生新的私密金鑰，把下載的 JSON **整份內容**貼到 GitHub → Settings → Secrets and variables → Actions → **Secrets**，名稱 `FIREBASE_SERVICE_ACCOUNT`。貼完刪掉下載的檔案，不要放進專案
 
 ## 本機開發
     cp .env.example .env.local   # 填入設定值
@@ -25,6 +26,9 @@ Vue 3 + Tailwind + Firebase（匿名登入 + Firestore），部署在 GitHub Pag
 
 兩種玩法（建立房間時選）：抽人＝打開扭蛋看你要送誰，交換當天猜誰送你；猜禮物＝大家在抽籤前填禮物的注音提示，打開扭蛋看你會收到的禮物提示，交換當天猜是什麼，揭曉後再照名單交換。
 
+揭曉後 72 小時，房間會連同所有資料自動刪除（GitHub Actions 每小時檢查一次，實際刪除會晚一點）。
+
 ## 限制
 - 身分綁在瀏覽器上；LINE 內建瀏覽器和 Safari 算不同人。邀請訊息請提醒大家固定用同一個瀏覽器
 - 抽籤在主辦人瀏覽器計算，懂開發者工具的主辦人可以偷看
+- repo 連續 60 天沒有 commit，GitHub 會暫停自動刪除的排程，要到 Actions → Delete expired rooms 手動重新啟用

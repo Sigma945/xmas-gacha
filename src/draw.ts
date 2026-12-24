@@ -51,3 +51,6 @@ export function judge(answer: string | undefined, gift: string): Verdict {
   if (a.includes(g) || g.includes(a)) return 'hit'
   return [...a].some((c) => g.includes(c)) ? 'close' : 'miss'
 }
+// 揭曉後保留 72 小時，之後由 GitHub Actions 每小時的排程（scripts/cleanup.ts）刪除整個房間
+export const KEEP_HOURS = 72
+export const deleteAt = (revealedAt: Date) => new Date(revealedAt.getTime() + KEEP_HOURS * 3_600_000)

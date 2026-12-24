@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { initializeTestEnvironment, assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, getDocs, setDoc, updateDoc, collection, writeBatch } from 'firebase/firestore'
+import { doc, getDoc, getDocs, setDoc, updateDoc, collection, writeBatch, serverTimestamp } from 'firebase/firestore'
 
 let env: RulesTestEnvironment
 const as = (uid: string) => env.authenticatedContext(uid).firestore()
@@ -61,6 +61,7 @@ test('完整流程的權限', async () => {
   await assertFails(status('host', 'open'))
 
   await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' }))
+  await assertFails(updateDoc(ref('host'), { status: 'guessing', revealedAt: serverTimestamp() })) // 只有揭曉時能記錄結束時間
   await assertSucceeds(status('host', 'guessing'))
   await assertFails(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'b' }))
   await assertSucceeds(setDoc(ref('b', 'guesses', 'b'), { giverUid: 'host' }))
@@ -131,7 +132,9 @@ test('猜禮物模式的權限', async () => {
   await assertFails(setDoc(ref2('b', 'guesses', 'b'), { answer: 'x'.repeat(21) }))
   await assertSucceeds(setDoc(ref2('b', 'guesses', 'b'), { answer: '保溫瓶' }))
 
-  await assertSucceeds(updateDoc(ref2('host'), { status: 'revealed' }))
+  await assertFails(updateDoc(ref2('host'), { status: 'revealed', revealedAt: new Date('2099-01-01') })) // 結束時間要是伺服器時間
+  await assertSucceeds(updateDoc(ref2('host'), { status: 'revealed', revealedAt: serverTimestamp() }))
+  await assertFails(updateDoc(ref2('host'), { revealedAt: serverTimestamp() })) // 揭曉後不能改結束時間（延後刪除）
   for (const p of ['results', 'hints', 'gifts', 'guesses']) await assertSucceeds(getDocs(collection(as('c'), `rooms/r2/${p}`)))
   await assertFails(getDocs(collection(as('outsider'), 'rooms/r2/gifts')))
 })

@@ -7,7 +7,7 @@ import {
 import { db, ensureUser } from '../firebase'
 import * as api from '../room'
 import type { Gift, Guess, Hint, Member, Received, Result, Room } from '../room'
-import { HINT_PATTERN, isHint, judge, type Exclusion, type Verdict } from '../draw'
+import { HINT_PATTERN, deleteAt, isHint, judge, type Exclusion, type Verdict } from '../draw'
 import Gacha from '../components/Gacha.vue'
 
 type WithId<T> = T & { id: string }
@@ -44,6 +44,8 @@ const status = computed(() => room.value?.status)
 // 活動狀態：由 status 推出來，不另存欄位（舊房間也適用）
 const phase = computed(() => (status.value === 'open' ? '邀請中' : status.value === 'revealed' ? '結束' : '進行中'))
 const phaseBadge = { 邀請中: 'bg-emerald-100 text-emerald-700', 進行中: 'bg-amber-100 text-amber-700', 結束: 'bg-slate-200 text-slate-600' }
+const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()} ${d.toTimeString().slice(0, 8)}` // 12/25 17:30:08
+const roomGone = ref(false) // 房間不存在（揭曉 72 小時後被刪除，或連結有誤）
 const isHost = computed(() => room.value?.hostUid === uid.value)
 const isGift = computed(() => room.value?.mode === 'gift')
 const hintIds = computed(() => new Set(hints.value.map((h) => h.id)))
@@ -61,7 +63,7 @@ function watchRef(key: string, ref_: DocumentReference | Query, apply: (s: Docum
   }
   const fail = (e: Error) => {
     delete unsubs[key] // 允許之後重新訂閱
-    error.value = e.message
+    if (!roomGone.value) error.value = e.message // 房間被刪除時其他訂閱也會失敗，保留「已刪除」的說明
   }
   const opts = { includeMetadataChanges: true }
   // onSnapshot 的多載不接受聯集型別，依種類分開呼叫
@@ -76,7 +78,8 @@ ensureUser().then((user) => {
   uid.value = user.uid
   watchRef('room', path(), (s) => {
     room.value = one<Room>(s)
-    if (!room.value) error.value = '找不到這個房間'
+    roomGone.value = !room.value
+    if (!room.value) error.value = '找不到這個房間：揭曉超過 72 小時的房間會自動刪除，或是連結有誤。'
   })
   watchRef('me', path('members', user.uid), (s) => (me.value = one<Member>(s)))
 }).catch((e) => (error.value = e.message))
@@ -133,7 +136,7 @@ async function saveGift() {
   saved.value = !error.value
 }
 function confirmReveal() {
-  if (window.confirm('揭曉後就不能再猜了，確定嗎？')) run(() => api.setStatus(props.id, 'revealed'))
+  if (window.confirm('揭曉後就不能再猜了，確定嗎？')) run(() => api.reveal(props.id))
 }
 
 const isCorrect = (g: WithId<Guess>) => results.value.find((r) => r.id === g.giverUid)?.receiverUid === g.id
@@ -174,7 +177,7 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
 
 <template>
   <p v-if="error" class="card text-red-600">{{ error }}</p>
-  <p v-if="!room || me === undefined" class="text-center text-white">讀取中…</p>
+  <p v-if="!room || me === undefined" v-show="!error" class="text-center text-white">讀取中…</p>
 
   <template v-else>
     <section class="card">
@@ -183,6 +186,9 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
         <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold" :class="phaseBadge[phase]">{{ phase }}</span>
       </div>
       <p class="text-sm">預算 {{ room.budget }} 元・交換日 {{ room.date }}</p>
+      <p v-if="status === 'revealed' && room.revealedAt" class="text-sm text-slate-500">
+        結束時間 {{ fmt(room.revealedAt.toDate()) }}・{{ fmt(deleteAt(room.revealedAt.toDate())) }} 之後自動刪除
+      </p>
       <!-- 抽籤後就不能加入，只在邀請中提供邀請連結 -->
       <button v-if="status === 'open'" class="btn-sub" @click="copyLink">{{ copied ? '已複製' : '複製邀請連結' }}</button>
       <p class="text-xs text-slate-500">請固定用同一個瀏覽器開啟，換瀏覽器會認不出你。</p>
