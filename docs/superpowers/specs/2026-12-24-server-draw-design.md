@@ -64,16 +64,23 @@
 ## 規則變更（`firestore.rules`）
 - `results`、`received`：`allow create` 改成 `false`。只有 Worker 的服務帳號寫得進去（服務帳號不受安全規則限制）。
 - 房間 `update`：拿掉 `step('locked', 'drawn')`，網頁不能自己把房間改成已抽籤。
-- 讀取規則不變。
+- 讀取規則：`exclusions` 從只有主辦人改成成員也能讀（見「互斥名單公開給成員」）；其他不變。
+
+## 互斥名單公開給成員（使用者選 A，2026-12-24）
+- 理由（使用者）：互斥只用來避開情侶、室友互抽，讓大家對禮物更有期待；真的不合的人本來就不會一起參加，所以不用顧慮「誰不想抽到誰」被看到。公開後每個人都能確認主辦人沒有亂設。
+- 規則：`exclusions` 的 `allow read` 改成 `isMember() || isHost()`；新增、刪除仍只有主辦人、只在邀請中。
+- 網頁：成員只在「邀請中」訂閱互斥名單，參加者卡片顯示「不能互抽：A ✕ B」（已移除成員留下的互斥不顯示）；主辦人照舊在黃框裡管理。
+- 讀取量：只增加成員邀請期間開頁的讀取。7 人房每次開頁 2～4 次（互斥文件數，至少算 1，加上規則檢查是不是成員 1 次），一間房間約 50～110 次，佔一生 1,500～2,000 次的 3～6%；抽完籤後開頁不讀，交換當天 0。
+- 考慮過但沒選：B. 維持只有主辦人看得到；C. 每人只看得到跟自己有關的互斥（讀取量差不多，實作多一點）。
 
 ## 上線順序（跟以往「先發規則」相反）
 1. Worker 部署並用測試房間實測。
 2. 前端改呼叫 Worker，push 部署（舊規則仍允許，期間不會壞）。
-3. 發布新規則（發布前先問使用者）。順序反過來的話，規則一發布舊前端就抽不了籤。
+3. 發布新規則（發布前先問使用者）。順序反過來的話，規則一發布舊前端就抽不了籤。新前端部署後要**盡快**發布：成員訂閱互斥名單需要新規則，發布前成員打開邀請中的房間會看到權限錯誤。
 
 ## 檔案
 - 新增 `worker/src/index.ts`、`worker/src/lib.ts`（CORS、回應、組 commit 寫入內容的純函式，有單元測試）、`worker/wrangler.jsonc`、`worker/tsconfig.json`、`tests/worker.test.ts`；`package.json` 加 `deploy:worker` 指令。
-- 修改 `src/draw.ts`（可抽對象檢查、有沒有解的檢查）、`tests/draw.test.ts`、`src/room.ts`（`startDraw` 改呼叫 Worker）、`firestore.rules`、`tests/rules.test.ts`、`.github/workflows/deploy.yml`（多傳 `VITE_DRAW_URL`，使用者手動 push）、README。
+- 修改 `src/draw.ts`（每人最多 1 組互斥、可抽對象檢查、有沒有解的檢查）、`src/views/Room.vue`（互斥選單限制、成員看得到互斥名單）、`tests/draw.test.ts`、`src/room.ts`（`startDraw` 改呼叫 Worker）、`firestore.rules`、`tests/rules.test.ts`、`.github/workflows/deploy.yml`（多傳 `VITE_DRAW_URL`，使用者手動 push）、README。
 - 依賴：`jose`（驗證 ID token、簽服務帳號的 JWT；firebase-admin 在 Workers 上跑不好）、`wrangler`（部署工具，devDependency）。
 
 ## 使用者要做的設定
@@ -126,6 +133,8 @@
 - 偏差：Chrome 擴充功能的網路紀錄抓不到對 `workers.dev` 的請求，改用 `wrangler tail` 確認。Worker 的成功回應只有 `{"ok":true}`，主辦人的網頁拿不到配對。
 
 規則（使用者選 Rules Playground，本機沒有 Java 跑不了 `npm run test:rules`）：新規則貼進主控台編輯器、不發布，對真實測試房間模擬 6 項全部符合預期——主辦人把已鎖定房間改成 `drawn` 被拒（對照：改回 `open` 允許）、主辦人自己建立 `results`／`received` 被拒、成員讀自己的結果允許、讀別人的被拒。模擬完按「捨棄」，上線的規則沒有變動。`tests/rules.test.ts` 的修改沒有實際跑過。
+
+互斥名單公開給成員後，再用同樣方式模擬 2 項：邀請中房間的成員讀互斥名單允許、不是成員的 uid 被拒。模擬完同樣按「捨棄」。
 
 尚未驗證：正式網站、規則發布後的實際行為。
 

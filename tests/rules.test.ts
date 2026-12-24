@@ -34,6 +34,9 @@ test('完整流程的權限', async () => {
   await assertSucceeds(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'c' }))
   await assertSucceeds(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'c' })) // 重送相同內容
   await assertFails(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'host' }))
+  await assertSucceeds(getDocs(collection(as('b'), 'rooms/r1/exclusions'))) // 成員看得到互斥名單
+  await assertFails(getDocs(collection(as('d'), 'rooms/r1/exclusions'))) // 非成員看不到
+  await assertFails(setDoc(ref('b', 'exclusions', 'e2'), { a: 'b', b: 'c' })) // 成員不能新增
 
   const bdb = as('b') // batch 和文件要用同一個實例（as() 每次都建立新的 context）
   const pb = writeBatch(bdb) // 抽人模式不能寫提示和禮物名稱

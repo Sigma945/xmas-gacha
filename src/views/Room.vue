@@ -89,7 +89,8 @@ ensureUser().then((user) => {
 watch([status, me, isHost], () => {
   if (!room.value) return
   if (me.value || isHost.value) watchRef('members', list('members'), (s) => (members.value = many<Member>(s)))
-  if (isHost.value) watchRef('exclusions', list('exclusions'), (s) => (exclusions.value = many<Exclusion>(s)))
+  // 互斥名單：主辦人一直看得到；成員只在邀請中讀（抽完籤就不會再變，交換當天不多花讀取）
+  if (isHost.value || (me.value && status.value === 'open')) watchRef('exclusions', list('exclusions'), (s) => (exclusions.value = many<Exclusion>(s)))
   if (isHost.value && isGift.value) watchRef('hints', list('hints'), (s) => (hints.value = many<Hint>(s)))
   if (!me.value) return
   if (isGift.value) {
@@ -126,11 +127,13 @@ async function copyLink() {
   copied.value = true
 }
 const hasPair = (a: string, b: string) => exclusions.value.some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))
-// 每人最多 1 組互斥（避免主辦人用互斥指定配對，抽籤 Worker 也會再檢查）；已移除成員的互斥不算
-const paired = computed(() => {
+// 兩邊都還是成員的互斥（已移除成員留下的不算）
+const activeExclusions = computed(() => {
   const ids = new Set(members.value.map((m) => m.id))
-  return new Set(exclusions.value.filter((x) => ids.has(x.a) && ids.has(x.b)).flatMap((x) => [x.a, x.b]))
+  return exclusions.value.filter((x) => ids.has(x.a) && ids.has(x.b))
 })
+// 每人最多 1 組互斥（避免主辦人用互斥指定配對，抽籤 Worker 也會再檢查）
+const paired = computed(() => new Set(activeExclusions.value.flatMap((x) => [x.a, x.b])))
 function addPair() {
   const { a, b } = pair.value
   run(() => api.addExclusion(props.id, a, b))
@@ -294,6 +297,7 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
           <button v-if="isHost && status === 'open' && m.id !== uid" class="btn-sub" @click="run(() => api.kick(id, m.id, room?.mode))">移除</button>
         </li>
       </TransitionGroup>
+      <p v-if="!isHost && status === 'open' && activeExclusions.length" class="text-sm">不能互抽：{{ activeExclusions.map((x) => `${nameOf(x.a)} ✕ ${nameOf(x.b)}`).join('、') }}</p>
     </section>
 
     <section v-if="isHost && status !== 'revealed'" class="card border-4 border-amber-400">

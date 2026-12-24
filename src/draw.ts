@@ -35,7 +35,7 @@ export function draw(ids: string[], exclusions: Exclusion[] = [], maxTries = 500
   if (ids.length < 3) throw new Error('至少要 3 個人才能抽籤')
   const blocked = new Set(exclusions.flatMap(({ a, b }) => [`${a}|${b}`, `${b}|${a}`]))
   const ok = (g: string, r: string) => g !== r && !blocked.has(`${g}|${r}`)
-  // 互斥名單只有主辦人看得到：每人最多 1 組互斥，主辦人就沒辦法用互斥強制指定配對（4 人房最多偏到五成）
+  // 互斥名單由主辦人設定：每人最多 1 組互斥，主辦人就沒辦法用互斥強制指定配對（4 人房最多偏到五成）
   // 已移除成員的互斥、重複寫入的同一組不算
   const members = new Set(ids)
   const pairs = new Set(exclusions.filter(({ a, b }) => a !== b && members.has(a) && members.has(b)).map(({ a, b }) => [a, b].sort().join('|')))

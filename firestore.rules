@@ -45,7 +45,8 @@ service cloud.firestore {
       }
 
       match /exclusions/{id} {
-        allow read: if isHost();
+        // 成員都看得到：互斥只用來避開情侶、室友，公開讓大家確認主辦人沒有亂設
+        allow read: if isMember() || isHost();
         allow create, delete: if isHost() && room().status == 'open';
         allow update: if isHost() && request.resource.data == resource.data; // 網路重送
       }
