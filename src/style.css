@@ -12,12 +12,18 @@ body { @apply min-h-screen bg-emerald-950 text-slate-800; }
 .btn-sub { @apply cursor-pointer rounded-lg border border-slate-300 px-3 py-1 text-sm disabled:opacity-40; }
 .btn, .btn-sub { transition: transform 160ms var(--motion-out); }
 .btn:active:not(:disabled), .btn-sub:active:not(:disabled) { transform: scale(0.97); }
+summary::-webkit-details-marker { display: none; } /* Safari 的展開三角形，按鈕本身已有文字 */
 .rise { animation: rise 400ms var(--motion-out) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+/* 猜禮物揭曉：禮物名稱彈出（數值同扭蛋打開的 pop），等它彈完，判定結果再像蓋章一樣蓋下 */
+.answer-pop { animation: answer-pop 500ms var(--motion-bounce); }
+@keyframes answer-pop { from { opacity: 0; transform: scale(0.9); } }
+.stamp { animation: stamp 400ms var(--motion-bounce) 400ms both; }
+@keyframes stamp { from { opacity: 0; transform: scale(1.8) rotate(-12deg); } }
 .join-enter-from { opacity: 0; transform: translateY(4px); }
 .join-enter-active { transition: opacity 200ms var(--motion-out), transform 200ms var(--motion-out); }
 @media (prefers-reduced-motion: reduce) {
-  .rise { animation: fade 200ms ease both; animation-delay: 0s !important; }
+  .rise, .answer-pop, .stamp { animation: fade 200ms ease both; animation-delay: 0s !important; }
   .join-enter-from { transform: none; }
 }
 @keyframes fade { from { opacity: 0; } }

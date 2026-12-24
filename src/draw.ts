@@ -41,3 +41,13 @@ export function handOver(result: Record<string, string>, hints: Record<string, s
     return [receiver, hints[giver]]
   }))
 }
+// 猜禮物模式的答案是自由填寫，寬鬆比對：只看文字和數字（去掉空白、標點，英文不分大小寫）
+// 互相包含 → 猜中；有共同的字 → 差一點；其他 → 沒猜中
+export type Verdict = 'hit' | 'close' | 'miss'
+export function judge(answer: string | undefined, gift: string): Verdict {
+  const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const a = norm(answer ?? ''), g = norm(gift)
+  if (!a || !g) return 'miss'
+  if (a.includes(g) || g.includes(a)) return 'hit'
+  return [...a].some((c) => g.includes(c)) ? 'close' : 'miss'
+}

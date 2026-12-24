@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draw, handOver, isHint } from '../src/draw.ts'
+import { draw, handOver, isHint, judge } from '../src/draw.ts'
 
 test('不會抽到自己、每人剛好收一份、遵守互斥', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']
@@ -23,4 +23,16 @@ test('提示轉交給收禮者', () => {
 })
 test('有人沒填提示就不能轉交', () => {
   assert.throws(() => handOver({ a: 'b', b: 'c', c: 'a' }, { a: 'ㄅ', b: 'ㄆ' }), /還沒填禮物/)
+})
+
+test('猜禮物答案寬鬆比對：猜中／差一點／沒猜中', () => {
+  assert.equal(judge('保溫杯', '保溫杯'), 'hit')
+  assert.equal(judge(' 保溫 杯！', '保溫杯'), 'hit') // 空白、標點不算
+  assert.equal(judge('iPhone', 'iphone'), 'hit') // 英文不分大小寫
+  assert.equal(judge('不鏽鋼保溫杯', '保溫杯'), 'hit') // 互相包含
+  assert.equal(judge('保溫瓶', '保溫杯'), 'close') // 有共同的字
+  assert.equal(judge('熱水壺', '保溫杯'), 'miss')
+  assert.equal(judge('杯，', '書，'), 'miss') // 共同的標點不算
+  assert.equal(judge('！！', '保溫杯'), 'miss') // 只有標點等於沒填
+  assert.equal(judge(undefined, '保溫杯'), 'miss')
 })
