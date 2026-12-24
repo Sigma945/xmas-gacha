@@ -7,9 +7,10 @@ Vue 3 + Tailwind + Firebase（匿名登入 + Firestore），部署在 GitHub Pag
 2. Authentication → 登入方式 → 啟用「匿名」
 3. Authentication → 設定 → 授權網域，加入 `你的帳號.github.io`
 4. 建立 Firestore 資料庫，把 `firestore.rules` 全部貼到「規則」分頁並發布
-5. GitHub repo → Settings → Secrets and variables → Actions → **Variables**，新增 `.env.example` 裡的四個變數
+5. GitHub repo → Settings → Secrets and variables → Actions → **Variables**，新增 `.env.example` 裡的四個 Firebase 變數（App Check 的金鑰見第 7 步）
 6. Settings → Pages → Source 選 **GitHub Actions**，推到 `dev`
-7. 自動刪除房間：Firebase 主控台 → 專案設定 → 服務帳戶 → 產生新的私密金鑰，把下載的 JSON **整份內容**貼到 GitHub → Settings → Secrets and variables → Actions → **Secrets**，名稱 `FIREBASE_SERVICE_ACCOUNT`。貼完刪掉下載的檔案，不要放進專案
+7. App Check（擋直接用程式存取資料庫）：Google Cloud 主控台啟用 reCAPTCHA Enterprise，建立網站金鑰（網域只填 `你的帳號.github.io`，不要加 localhost）→ Firebase 主控台 → App Check 登記這把金鑰、通行證時效設 1 天 → 把金鑰 ID 加到 GitHub Variables 的 `VITE_RECAPTCHA_SITE_KEY`。先觀察 App Check 指標，確認請求幾乎都已驗證，再對 Cloud Firestore 開啟強制執行。設計見 `docs/superpowers/specs/2026-12-24-app-check-design.md`
+8. 自動刪除房間：Firebase 主控台 → 專案設定 → 服務帳戶 → 產生新的私密金鑰，把下載的 JSON **整份內容**貼到 GitHub → Settings → Secrets and variables → Actions → **Secrets**，名稱 `FIREBASE_SERVICE_ACCOUNT`。貼完刪掉下載的檔案，不要放進專案
 
 ## 本機開發
     cp .env.example .env.local   # 填入設定值
