@@ -7,7 +7,7 @@ import {
 import { db, ensureUser } from '../firebase'
 import * as api from '../room'
 import type { Gift, Guess, Hint, Member, Received, Result, Room } from '../room'
-import { HINT_PATTERN, isHint, judge, type Exclusion } from '../draw'
+import { HINT_PATTERN, isHint, judge, type Exclusion, type Verdict } from '../draw'
 import Gacha from '../components/Gacha.vue'
 
 type WithId<T> = T & { id: string }
@@ -141,7 +141,11 @@ const giftOf = (giver: string) => gifts.value.find((g) => g.id === giver)?.name 
 const answerOf = (receiver: string) => guesses.value.find((g) => g.id === receiver)?.answer
 const myGiver = computed(() => results.value.find((r) => r.receiverUid === uid.value)?.id) // 誰送我
 const myReceiver = computed(() => results.value.find((r) => r.id === uid.value)?.receiverUid) // 我要送給誰
-const verdictText = { hit: '🎯 猜中了！', close: '差一點！', miss: '沒猜中' }
+type V = Verdict | 'none' // none：沒有猜
+const verdictText: Record<V, string> = { hit: '🎯 猜中了！', close: '差一點！', miss: '沒猜中', none: '沒有猜' }
+const verdictBadge: Record<V, string> = {
+  hit: 'bg-emerald-100 text-emerald-700', close: 'bg-amber-100 text-amber-700', miss: 'bg-slate-200 text-slate-600', none: 'bg-slate-200 text-slate-600',
+}
 // 揭曉時禮物名稱要自己點開；記在 localStorage，重新整理不用再點，也不重播動畫
 const answerKey = `answer:${props.id}`
 const answerShown = ref((() => { try { return localStorage.getItem(answerKey) === '1' } catch { return false } })())
@@ -150,7 +154,18 @@ function showAnswer() {
   answerShown.value = justOpened.value = true
   try { localStorage.setItem(answerKey, '1') } catch { /* 只影響重新整理後要不要再點一次 */ }
 }
-const verdictOf = (receiver: string, giver: string) => (answerOf(receiver) ? verdictText[judge(answerOf(receiver), giftOf(giver))] : '沒有猜')
+const verdictKey = (receiver: string, giver: string): V => (answerOf(receiver) ? judge(answerOf(receiver), giftOf(giver)) : 'none')
+const verdictOf = (receiver: string, giver: string) => verdictText[verdictKey(receiver, giver)]
+// 「看大家猜的情況」：猜中的排前面，最上面一行總結誰猜中、誰差一點
+const verdictOrder: V[] = ['hit', 'close', 'miss', 'none']
+const giftRows = computed(() => results.value
+  .map((r) => ({ ...r, v: verdictKey(r.receiverUid, r.id) }))
+  .sort((a, b) => verdictOrder.indexOf(a.v) - verdictOrder.indexOf(b.v)))
+const giftSummary = computed(() => (['hit', 'close'] as const)
+  .map((v) => [v === 'hit' ? '🎯 猜中' : '差一點', giftRows.value.filter((r) => r.v === v).map((r) => nameOf(r.receiverUid)).join('、')])
+  .filter(([, names]) => names)
+  .map(([label, names]) => `${label}：${names}`)
+  .join('　') || '沒有人猜中')
 const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math.min(i, 8)) * 120)}ms` }) // 揭曉名單逐行出現，間隔遞減
 </script>
 
@@ -231,11 +246,15 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
           <summary class="btn-sub block text-center">
             <span class="group-open:hidden">看大家猜的情況（{{ results.length }} 人）</span><span class="hidden group-open:inline">收起</span>
           </summary>
-          <ul class="mt-3 space-y-3">
-            <li v-for="(r, i) in results" :key="r.id" class="rise" :style="riseDelay(i)">
-              <p>{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</p>
-              <p class="font-bold">{{ hintOf(r.id) }} ＝ {{ giftOf(r.id) }}</p>
-              <span class="text-sm text-slate-500">{{ nameOf(r.receiverUid) }}{{ answerOf(r.receiverUid) ? ` 猜「${answerOf(r.receiverUid)}」` : '' }}：{{ verdictOf(r.receiverUid, r.id) }}</span>
+          <p class="rise mt-3 font-bold">{{ giftSummary }}</p>
+          <ul class="mt-3 space-y-2">
+            <li v-for="(r, i) in giftRows" :key="r.id" class="rise rounded-xl bg-slate-50 p-3" :style="riseDelay(i + 1)">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-sm text-slate-500">{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</p>
+                <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold" :class="verdictBadge[r.v]">{{ verdictText[r.v] }}</span>
+              </div>
+              <p class="text-lg font-bold">{{ giftOf(r.id) }}</p>
+              <p class="text-sm text-slate-500">{{ hintOf(r.id) }}{{ answerOf(r.receiverUid) ? ` ・ 猜「${answerOf(r.receiverUid)}」` : '' }}</p>
             </li>
           </ul>
         </details>
