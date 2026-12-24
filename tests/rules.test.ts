@@ -35,6 +35,11 @@ test('完整流程的權限', async () => {
   await assertSucceeds(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'c' })) // 重送相同內容
   await assertFails(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'host' }))
 
+  const pb = writeBatch(as('b')) // 抽人模式不能寫提示和禮物名稱
+  pb.set(ref('b', 'hints', 'b'), { hint: 'ㄅ' })
+  pb.set(ref('b', 'gifts', 'b'), { name: '襪子' })
+  await assertFails(pb.commit())
+
   await assertSucceeds(status('host', 'locked'))
   await assertSucceeds(status('host', 'locked')) // 重送相同內容
   await assertFails(setDoc(ref('d', 'members', 'd'), { nickname: '遲到' }))
@@ -67,4 +72,66 @@ test('完整流程的權限', async () => {
   await assertSucceeds(getDocs(collection(as('b'), 'rooms/r1/results')))
   await assertSucceeds(getDocs(collection(as('c'), 'rooms/r1/guesses')))
   await assertFails(getDocs(collection(as('outsider'), 'rooms/r1/results')))
+})
+
+const ref2 = (uid: string, ...p: string[]) => doc(as(uid), 'rooms', 'r2', ...p)
+const gift = (uid: string, hint: string, name: string) => {
+  const b = writeBatch(as(uid))
+  b.set(ref2(uid, 'hints', uid), { hint })
+  b.set(ref2(uid, 'gifts', uid), { name })
+  return b.commit()
+}
+
+test('猜禮物模式的權限', async () => {
+  await assertFails(setDoc(ref2('host'), { hostUid: 'host', title: 't', budget: '1', date: 'd', status: 'open', mode: 'x' }))
+  await assertSucceeds(setDoc(ref2('host'), { hostUid: 'host', title: 't', budget: '1', date: 'd', status: 'open', mode: 'gift' }))
+  for (const u of ['host', 'b', 'c']) await assertSucceeds(setDoc(ref2(u, 'members', u), { nickname: u }))
+
+  await assertSucceeds(gift('host', 'ㄎㄧㄓㄖㄕ', '保溫杯'))
+  await assertSucceeds(gift('b', 'ㄅ', '襪子'))
+  await assertSucceeds(gift('b', 'ㄏㄏㄉ', '暖暖包')) // 抽籤前可以改
+  await assertFails(setDoc(ref2('c', 'hints', 'c'), { hint: 'ㄇ' })) // 只寫提示
+  await assertFails(setDoc(ref2('c', 'gifts', 'c'), { name: '杯子' })) // 只寫禮物名稱
+  await assertFails(gift('c', 'ㄎ一ㄓ', '杯子')) // 中文「一」
+  await assertFails(gift('c', 'ㄎ'.repeat(21), '杯子'))
+  await assertSucceeds(gift('c', 'ㄎ'.repeat(20), '杯子')) // 確認 size() 算的是字數
+  await assertFails(gift('b', 'ㄅ', 'x'.repeat(21)))
+  await assertFails(setDoc(ref2('c', 'hints', 'b'), { hint: 'ㄅ' })) // 冒名
+
+  await assertSucceeds(getDocs(collection(as('host'), 'rooms/r2/hints')))
+  await assertFails(getDoc(ref2('host', 'gifts', 'b'))) // 主辦人讀不到禮物名稱
+  await assertFails(getDoc(ref2('c', 'hints', 'b')))
+  await assertSucceeds(getDoc(ref2('b', 'gifts', 'b')))
+
+  // 被移除後重新加入，填不同內容
+  const k = writeBatch(as('host'))
+  for (const p of ['members', 'hints', 'gifts']) k.delete(ref2('host', p, 'c'))
+  await assertSucceeds(k.commit())
+  await assertSucceeds(setDoc(ref2('c', 'members', 'c'), { nickname: 'c' }))
+  await assertSucceeds(gift('c', 'ㄉㄉ', '燈'))
+
+  await assertSucceeds(updateDoc(ref2('host'), { status: 'locked' }))
+  await assertFails(gift('b', 'ㄅ', '襪子')) // 鎖定後不能改
+  const db = as('host')
+  const batch = writeBatch(db)
+  for (const [g, r] of [['host', 'b'], ['b', 'c'], ['c', 'host']]) {
+    batch.set(doc(db, 'rooms/r2/results', g), { receiverUid: r })
+    batch.set(doc(db, 'rooms/r2/received', r), { hint: 'ㄅ' })
+  }
+  batch.update(doc(db, 'rooms/r2'), { status: 'drawn' })
+  await assertSucceeds(batch.commit())
+
+  await assertSucceeds(getDoc(ref2('b', 'received', 'b')))
+  await assertFails(getDoc(ref2('b', 'received', 'c')))
+  await assertFails(getDoc(ref2('b', 'results', 'b'))) // 送禮者揭曉前不知道送給誰
+  await assertFails(setDoc(ref2('host', 'received', 'b'), { hint: 'ㄆ' }))
+
+  await assertSucceeds(updateDoc(ref2('host'), { status: 'guessing' }))
+  await assertFails(setDoc(ref2('b', 'guesses', 'b'), { giverUid: 'host' }))
+  await assertFails(setDoc(ref2('b', 'guesses', 'b'), { answer: 'x'.repeat(21) }))
+  await assertSucceeds(setDoc(ref2('b', 'guesses', 'b'), { answer: '保溫瓶' }))
+
+  await assertSucceeds(updateDoc(ref2('host'), { status: 'revealed' }))
+  for (const p of ['results', 'hints', 'gifts', 'guesses']) await assertSucceeds(getDocs(collection(as('c'), `rooms/r2/${p}`)))
+  await assertFails(getDocs(collection(as('outsider'), 'rooms/r2/gifts')))
 })

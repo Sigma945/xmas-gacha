@@ -28,3 +28,16 @@ export function draw(ids: string[], exclusions: Exclusion[] = [], maxTries = 500
   }
   throw new Error('抽不出符合條件的結果，請減少互斥名單')
 }
+
+// 猜禮物模式：注音提示只收注音符號（ㄅ～ㄩ）、聲調和半形空白，至少一個注音；給 HTML pattern 用，不含 ^$
+export const HINT_PATTERN = '[ㄅ-ㄩˊˇˋ˙ ]*[ㄅ-ㄩ][ㄅ-ㄩˊˇˋ˙ ]*'
+const hintRe = new RegExp(`^(?:${HINT_PATTERN})$`, 'u')
+export const isHint = (s: string) => s.length <= 20 && hintRe.test(s)
+
+// 把每位送禮者的提示轉交給收禮者：回傳 { 收禮者uid: 提示 }
+export function handOver(result: Record<string, string>, hints: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(result).map(([giver, receiver]) => {
+    if (!hints[giver]) throw new Error('有人還沒填禮物')
+    return [receiver, hints[giver]]
+  }))
+}

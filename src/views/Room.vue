@@ -6,8 +6,8 @@ import {
 } from 'firebase/firestore'
 import { db, ensureUser } from '../firebase'
 import * as api from '../room'
-import type { Guess, Member, Result, Room } from '../room'
-import type { Exclusion } from '../draw'
+import type { Gift, Guess, Hint, Member, Received, Result, Room } from '../room'
+import { HINT_PATTERN, isHint, type Exclusion } from '../draw'
 import Gacha from '../components/Gacha.vue'
 
 type WithId<T> = T & { id: string }
@@ -29,10 +29,23 @@ const pair = ref({ a: '', b: '' })
 const busy = ref(false)
 const error = ref('')
 const copied = ref(false)
+// 猜禮物模式
+const myHint = ref<WithId<Hint> | null>(null)
+const myGift = ref<WithId<Gift> | null>(null)
+const hints = ref<WithId<Hint>[]>([]) // 主辦人抽籤前用來判斷誰填好了；揭曉後所有人都讀得到
+const gifts = ref<WithId<Gift>[]>([]) // 揭曉後才讀得到
+const myReceived = ref<WithId<Received> | null>(null)
+const answer = ref('')
+const hintDraft = ref('')
+const giftDraft = ref('')
+const saved = ref(false)
 
 const status = computed(() => room.value?.status)
 const isHost = computed(() => room.value?.hostUid === uid.value)
-const nameOf = (id: string) => members.value.find((m) => m.id === id)?.nickname ?? '？'
+const isGift = computed(() => room.value?.mode === 'gift')
+const hintIds = computed(() => new Set(hints.value.map((h) => h.id)))
+const missing = computed(() => (isGift.value ? members.value.filter((m) => !hintIds.value.has(m.id)) : [])) // 還沒填禮物的人
+const nameOf = (id?: string) => members.value.find((m) => m.id === id)?.nickname ?? '？'
 
 const unsubs: Record<string, Unsubscribe> = {}
 function watchRef(key: string, ref_: DocumentReference, apply: (s: DocumentSnapshot) => void): void
@@ -70,9 +83,17 @@ watch([status, me, isHost], () => {
   if (!room.value) return
   if (me.value || isHost.value) watchRef('members', list('members'), (s) => (members.value = many<Member>(s)))
   if (isHost.value) watchRef('exclusions', list('exclusions'), (s) => (exclusions.value = many<Exclusion>(s)))
+  if (isHost.value && isGift.value) watchRef('hints', list('hints'), (s) => (hints.value = many<Hint>(s)))
   if (!me.value) return
+  if (isGift.value) {
+    // 只在輸入框還空著時帶入已存的內容，不蓋掉正在輸入的字
+    watchRef('myHint', path('hints', uid.value), (s) => { myHint.value = one<Hint>(s); hintDraft.value ||= myHint.value?.hint ?? '' })
+    watchRef('myGift', path('gifts', uid.value), (s) => { myGift.value = one<Gift>(s); giftDraft.value ||= myGift.value?.name ?? '' })
+  }
   if (status.value && ['drawn', 'guessing', 'revealed'].includes(status.value)) {
-    watchRef('myResult', path('results', uid.value), (s) => (myResult.value = one<Result>(s)))
+    // 猜禮物模式只看收到的提示，不讀自己的結果（規則也擋：揭曉前不知道要送給誰）
+    if (isGift.value) watchRef('myReceived', path('received', uid.value), (s) => (myReceived.value = one<Received>(s)))
+    else watchRef('myResult', path('results', uid.value), (s) => (myResult.value = one<Result>(s)))
   }
   if (status.value && ['guessing', 'revealed'].includes(status.value)) {
     watchRef('myGuess', path('guesses', uid.value), (s) => (myGuess.value = one<Guess>(s)))
@@ -80,6 +101,10 @@ watch([status, me, isHost], () => {
   if (status.value === 'revealed') {
     watchRef('results', list('results'), (s) => (results.value = many<Result>(s)))
     watchRef('guesses', list('guesses'), (s) => (guesses.value = many<Guess>(s)))
+    if (isGift.value) {
+      watchRef('hints', list('hints'), (s) => (hints.value = many<Hint>(s)))
+      watchRef('gifts', list('gifts'), (s) => (gifts.value = many<Gift>(s)))
+    }
   }
 })
 onUnmounted(() => Object.values(unsubs).forEach((off) => off()))
@@ -99,12 +124,21 @@ function addPair() {
   run(() => api.addExclusion(props.id, a, b))
   pair.value = { a: '', b: '' }
 }
+async function saveGift() {
+  saved.value = false
+  await run(() => api.saveGift(props.id, uid.value, hintDraft.value.trim(), giftDraft.value.trim()))
+  saved.value = !error.value
+}
 function confirmReveal() {
   if (window.confirm('揭曉後就不能再猜了，確定嗎？')) run(() => api.setStatus(props.id, 'revealed'))
 }
 
 const isCorrect = (g: WithId<Guess>) => results.value.find((r) => r.id === g.giverUid)?.receiverUid === g.id
 const winners = computed(() => guesses.value.filter(isCorrect).map((g) => nameOf(g.id)))
+// 猜禮物模式揭曉：以送禮者查提示和禮物名稱，以收禮者查猜的答案
+const hintOf = (giver: string) => hints.value.find((h) => h.id === giver)?.hint ?? '？'
+const giftOf = (giver: string) => gifts.value.find((g) => g.id === giver)?.name ?? '？'
+const answerOf = (receiver: string) => guesses.value.find((g) => g.id === receiver)?.answer
 const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math.min(i, 8)) * 120)}ms` }) // 揭曉名單逐行出現，間隔遞減
 </script>
 
@@ -126,36 +160,72 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
     </form>
     <p v-else-if="!me" class="card">這個房間已經抽籤，無法加入。如果你原本有加入，請用當時的瀏覽器開啟。</p>
 
+    <form v-if="me && isGift && status === 'open'" class="card" @submit.prevent="saveGift" @input="saved = false">
+      <h3 class="font-bold">我的禮物（抽籤前都可以改）</h3>
+      <label class="block">禮物提示（注音）
+        <input v-model="hintDraft" class="field" :pattern="HINT_PATTERN" maxlength="20" required placeholder="ㄎㄧㄓㄖㄕ" title="只能填注音符號（ㄅ～ㄩ）、聲調和半形空白" />
+      </label>
+      <p class="text-xs text-slate-500">用一句話形容你的禮物，每個字只寫第一個注音。例：可以裝熱水 → ㄎㄧㄓㄖㄕ</p>
+      <!-- 輸入法常把 ㄧ 換成國字「一」，肉眼分不出來，直接提示 -->
+      <p v-if="hintDraft.trim() && !isHint(hintDraft.trim())" class="text-sm text-red-600">只能填注音符號：ㄧ 不是國字「一」，空白要用半形</p>
+      <label class="block">禮物名稱
+        <input v-model="giftDraft" class="field" maxlength="20" pattern=".*\S.*" required placeholder="保溫杯" />
+      </label>
+      <p class="text-xs text-slate-500">揭曉前只有你看得到</p>
+      <button class="btn" :disabled="busy">儲存</button>
+      <p v-if="saved" class="text-sm text-emerald-700">已儲存</p>
+    </form>
+
     <section v-if="me && status && ['drawn', 'guessing'].includes(status)" class="card">
-      <Gacha v-if="myResult" :name="nameOf(myResult.receiverUid)" :storage-key="`opened:${id}`" />
+      <Gacha v-if="isGift && myReceived" heading="你會收到的禮物提示" :name="myReceived.hint" note="猜猜看是什麼？" :storage-key="`opened:${id}`" />
+      <Gacha v-else-if="!isGift && myResult" heading="你要送禮物給" :name="nameOf(myResult.receiverUid)" note="要保密喔！" :storage-key="`opened:${id}`" />
     </section>
 
     <section v-if="me && status === 'guessing'" class="card">
-      <h3 class="font-bold">猜猜誰送你禮物？</h3>
-      <p v-if="myGuess">你猜的是 <b>{{ nameOf(myGuess.giverUid) }}</b>，等主辦人揭曉。</p>
-      <form v-else class="space-y-3" @submit.prevent="run(() => api.guess(id, uid, picked))">
-        <select v-model="picked" class="field" required>
-          <option value="" disabled>選一個人</option>
-          <option v-for="m in members.filter((x) => x.id !== uid)" :key="m.id" :value="m.id">{{ m.nickname }}</option>
-        </select>
-        <button class="btn" :disabled="busy">送出（不能修改）</button>
-      </form>
+      <template v-if="isGift">
+        <h3 class="font-bold">猜猜你會收到什麼？</h3>
+        <p v-if="myGuess">你猜的是 <b>{{ myGuess.answer }}</b>，等主辦人揭曉。</p>
+        <form v-else class="space-y-3" @submit.prevent="run(() => api.guessGift(id, uid, answer.trim()))">
+          <input v-model="answer" class="field" maxlength="20" pattern=".*\S.*" required placeholder="例如：保溫瓶" />
+          <button class="btn" :disabled="busy">送出（不能修改）</button>
+        </form>
+      </template>
+      <template v-else>
+        <h3 class="font-bold">猜猜誰送你禮物？</h3>
+        <p v-if="myGuess">你猜的是 <b>{{ nameOf(myGuess.giverUid) }}</b>，等主辦人揭曉。</p>
+        <form v-else class="space-y-3" @submit.prevent="run(() => api.guess(id, uid, picked))">
+          <select v-model="picked" class="field" required>
+            <option value="" disabled>選一個人</option>
+            <option v-for="m in members.filter((x) => x.id !== uid)" :key="m.id" :value="m.id">{{ m.nickname }}</option>
+          </select>
+          <button class="btn" :disabled="busy">送出（不能修改）</button>
+        </form>
+      </template>
     </section>
 
     <section v-if="me && status === 'revealed'" class="card">
       <h3 class="font-bold">🎉 揭曉</h3>
-      <ul class="space-y-1">
-        <li v-for="(r, i) in results" :key="r.id" class="rise" :style="riseDelay(i)">{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</li>
+      <ul v-if="isGift" class="space-y-3">
+        <li v-for="(r, i) in results" :key="r.id" class="rise" :style="riseDelay(i)">
+          <p>{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</p>
+          <p class="font-bold">{{ hintOf(r.id) }} ＝ {{ giftOf(r.id) }}</p>
+          <span class="text-sm text-slate-500">{{ nameOf(r.receiverUid) }}{{ answerOf(r.receiverUid) ? `猜：${answerOf(r.receiverUid)}` : '沒有猜' }}</span>
+        </li>
       </ul>
-      <p class="rise font-bold" :style="riseDelay(results.length)">神偵探：{{ winners.length ? winners.join('、') : '沒有人猜中' }}</p>
+      <template v-else>
+        <ul class="space-y-1">
+          <li v-for="(r, i) in results" :key="r.id" class="rise" :style="riseDelay(i)">{{ nameOf(r.id) }} → {{ nameOf(r.receiverUid) }}</li>
+        </ul>
+        <p class="rise font-bold" :style="riseDelay(results.length)">神偵探：{{ winners.length ? winners.join('、') : '沒有人猜中' }}</p>
+      </template>
     </section>
 
     <section v-if="(me || isHost) && status !== 'revealed'" class="card">
       <h3 class="font-bold">參加者（{{ members.length }}）</h3>
       <TransitionGroup tag="ul" name="join" class="space-y-1">
         <li v-for="m in members" :key="m.id" class="flex justify-between">
-          <span>{{ m.nickname }}<small v-if="m.id === uid">（你）</small></span>
-          <button v-if="isHost && status === 'open' && m.id !== uid" class="btn-sub" @click="run(() => api.kick(id, m.id))">移除</button>
+          <span>{{ m.nickname }}<small v-if="m.id === uid">（你）</small><small v-if="isHost && isGift && !hintIds.has(m.id)" class="text-amber-600">還沒填禮物</small></span>
+          <button v-if="isHost && status === 'open' && m.id !== uid" class="btn-sub" @click="run(() => api.kick(id, m.id, room?.mode))">移除</button>
         </li>
       </TransitionGroup>
     </section>
@@ -175,10 +245,14 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
           </select>
           <button class="btn-sub" :disabled="!pair.a || !pair.b || pair.a === pair.b || hasPair(pair.a, pair.b)">新增</button>
         </form>
-        <button class="btn" :disabled="busy || members.length < 3" @click="run(() => api.startDraw(id))">開始抽籤（至少 3 人）</button>
+        <button class="btn" :disabled="busy || members.length < 3 || missing.length > 0" @click="run(() => api.startDraw(id, room?.mode))">開始抽籤（至少 3 人）</button>
+        <p v-if="missing.length" class="text-sm">還有 {{ missing.length }} 人沒填禮物</p>
       </template>
       <button v-else-if="status === 'locked'" class="btn" :disabled="busy" @click="run(() => api.setStatus(id, 'open'))">抽籤中斷了？解除鎖定</button>
-      <button v-else-if="status === 'drawn'" class="btn" :disabled="busy" @click="run(() => api.setStatus(id, 'guessing'))">交換當天：開放猜測</button>
+      <template v-else-if="status === 'drawn'">
+        <button class="btn" :disabled="busy" @click="run(() => api.setStatus(id, 'guessing'))">交換當天：開放猜測</button>
+        <p v-if="isGift" class="text-sm">大家先猜，揭曉後再照名單交換禮物</p>
+      </template>
       <button v-else class="btn" :disabled="busy" @click="confirmReveal">揭曉答案</button>
     </section>
   </template>

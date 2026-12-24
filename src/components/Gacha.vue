@@ -2,7 +2,8 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { HOMES, stepBalls } from '../balls'
 
-const props = defineProps<{ name: string, storageKey: string }>()
+// heading／name／note：打開後依序顯示的三行（抽人模式與猜禮物模式文字不同）
+const props = defineProps<{ heading: string, name: string, note: string, storageKey: string }>()
 const read = () => { try { return localStorage.getItem(props.storageKey) === '1' } catch { return false } }
 const step = ref<'idle' | 'spinning' | 'capsule' | 'opening' | 'open'>(read() ? 'open' : 'idle') // idle → spinning → capsule → opening → open
 
@@ -35,9 +36,9 @@ function open() {
 <template>
   <div class="flex min-h-90 flex-col items-center justify-center gap-4 text-center">
     <template v-if="step === 'open'">
-      <p>你要送禮物給</p>
+      <p>{{ heading }}</p>
       <p class="pop text-4xl font-black text-red-600">🎁 {{ name }}</p>
-      <p class="text-sm text-slate-500">要保密喔！</p>
+      <p class="text-sm text-slate-500">{{ note }}</p>
     </template>
 
     <template v-else>
