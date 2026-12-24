@@ -35,3 +35,10 @@ App Check 擋不了主辦人偷看抽籤（主辦人用的是真網站），那�
 ## 不做
 - 強制執行後的錯誤訊息（目前會顯示英文的權限錯誤）：第一階段觀察指標時就知道會不會發生，真的有人遇到再補。
 - Firebase Authentication 的 App Check（官方還在預覽階段）。
+
+## 實測（2026-12-24，第一階段：未強制執行）
+- Firebase 主控台 App Check：網頁應用程式已註冊 Fraud Defense（reCAPTCHA Enterprise），通行證時效 1 天；Cloud Firestore、Authentication 都是「未強制執行」。
+- 部署 `38ba8b7` 後打開正式網站的房間頁：載入了 `recaptcha/enterprise.js`，瀏覽器裡出現 `firebase-app-check-database`，通行證 15:52:44 發出、隔天 15:52:44 到期（時效 1 天生效）；房間畫面正常，主控台沒有錯誤。
+- 清掉瀏覽器的 App Check 快取後重新打開網站：`exchangeRecaptchaEnterpriseToken` 回 200（重新發通行證）；接著建立房間「[測試] App Check」，Firestore 寫入請求全部 200，主控台沒有錯誤。這間測試房間沒有揭曉，不會被自動刪除。
+- 主控台指標（登記後到 16 點左右）：Cloud Firestore 共 103 筆，已驗證 21 筆（20%）、過期的用戶端 82 筆（80%）、來源未知 0、無效 0；Authentication 已驗證 100%。過期的用戶端是部署前就開著、還在跑舊版網頁（沒有 App Check）的分頁和本機開發頁，不是攻擊；舊頁面關掉或重新整理後比例會下降，現在強制執行會擋掉它們。
+- 下一步：觀察幾天 App Check →「API」→ Cloud Firestore 的指標，已驗證的請求接近 100% 再問使用者是否開啟強制執行。

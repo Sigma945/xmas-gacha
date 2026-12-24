@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- **聖誕節後才開始實作**（2026-12-26 起）。
+- 立即實作（使用者 2026-12-24 決定：目前只有自己在開發測試，不必等聖誕節後）。
 - 不要 commit、不要 push，等使用者明確指示；commit 用 Sigma945，訊息用 Conventional Commits＋繁體中文，結尾 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。`.github/workflows/deploy.yml` 的修改要由使用者手動 push（Sigma945 的 token 沒有 workflow 權限）。
 - 上線順序：Worker 部署並實測 → 前端部署 → **發布規則（發布前先問使用者）**。反過來的話舊前端會抽不了籤。
 - 服務帳號金鑰只由使用者用 `wrangler secret put` 貼上；Claude 不讀、不印、不寫進任何檔案。專案 ID 從金鑰的 `project_id` 取，不另外寫進設定檔。

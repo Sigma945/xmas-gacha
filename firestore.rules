@@ -23,7 +23,8 @@ service cloud.firestore {
       // 主辦人只能依序推進狀態；揭曉時可一併記錄結束時間（必須是伺服器時間，GitHub Actions 依此在 72 小時後刪除房間）
       allow update: if signedIn() && resource.data.hostUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revealedAt'])
-        && (step('open', 'locked') || step('locked', 'open') || step('locked', 'drawn')
+        // locked → drawn 只有抽籤 Worker（服務帳號，不受規則限制）能改
+        && (step('open', 'locked') || step('locked', 'open')
             || step('drawn', 'guessing') || step('guessing', 'revealed'))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['revealedAt'])
             || (step('guessing', 'revealed') && request.resource.data.revealedAt == request.time));
@@ -52,9 +53,7 @@ service cloud.firestore {
       // 揭曉前只有送禮者本人讀得到自己的結果；猜禮物模式連本人都要等揭曉
       match /results/{giver} {
         allow read: if isMember() && (room().status == 'revealed' || (request.auth.uid == giver && !isGiftMode()));
-        // 只能在「locked → drawn」的同一個 batch 寫入，之後不可修改
-        allow create: if isHost() && room().status == 'locked'
-          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'drawn';
+        // 只有抽籤 Worker（服務帳號，不受規則限制）寫得進去，網頁不能寫也不能改
       }
 
       match /guesses/{uid} {
@@ -90,12 +89,9 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/hints/$(uid));
         allow delete: if signedIn() && room().status == 'open' && (own(uid) || isHost());
       }
-      // 收禮者會收到的提示：和 results 在同一個抽籤 batch 寫入，之後不可修改
+      // 收禮者會收到的提示：只有抽籤 Worker 寫得進去（跟 results 一起），網頁不能寫也不能改
       match /received/{uid} {
         allow read: if own(uid) && isMember();
-        allow create: if isHost() && room().status == 'locked'
-          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'drawn'
-          && request.resource.data.keys().hasOnly(['hint']);
       }
     }
   }

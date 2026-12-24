@@ -35,22 +35,31 @@ test('完整流程的權限', async () => {
   await assertSucceeds(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'c' })) // 重送相同內容
   await assertFails(setDoc(ref('host', 'exclusions', 'e1'), { a: 'b', b: 'host' }))
 
-  const pb = writeBatch(as('b')) // 抽人模式不能寫提示和禮物名稱
-  pb.set(ref('b', 'hints', 'b'), { hint: 'ㄅ' })
-  pb.set(ref('b', 'gifts', 'b'), { name: '襪子' })
+  const bdb = as('b') // batch 和文件要用同一個實例（as() 每次都建立新的 context）
+  const pb = writeBatch(bdb) // 抽人模式不能寫提示和禮物名稱
+  pb.set(doc(bdb, 'rooms/r1/hints/b'), { hint: 'ㄅ' })
+  pb.set(doc(bdb, 'rooms/r1/gifts/b'), { name: '襪子' })
   await assertFails(pb.commit())
 
   await assertSucceeds(status('host', 'locked'))
   await assertSucceeds(status('host', 'locked')) // 重送相同內容
   await assertFails(setDoc(ref('d', 'members', 'd'), { nickname: '遲到' }))
+  await assertFails(status('host', 'drawn')) // 只有抽籤 Worker 能改成已抽籤
+  await assertFails(setDoc(ref('host', 'results', 'host'), { receiverUid: 'b' }))
 
+  // 主辦人自己寫配對被拒；改用關閉規則的方式寫入，模擬抽籤 Worker（服務帳號不受規則限制）
+  const pairs1 = [['host', 'b'], ['b', 'c'], ['c', 'host']]
   const db = as('host')
   const batch = writeBatch(db)
-  for (const [g, r] of [['host', 'b'], ['b', 'c'], ['c', 'host']]) {
-    batch.set(doc(db, 'rooms/r1/results', g), { receiverUid: r })
-  }
+  for (const [g, r] of pairs1) batch.set(doc(db, 'rooms/r1/results', g), { receiverUid: r })
   batch.update(doc(db, 'rooms/r1'), { status: 'drawn' })
-  await assertSucceeds(batch.commit())
+  await assertFails(batch.commit())
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const w = writeBatch(ctx.firestore())
+    for (const [g, r] of pairs1) w.set(doc(ctx.firestore(), 'rooms/r1/results', g), { receiverUid: r })
+    w.update(doc(ctx.firestore(), 'rooms/r1'), { status: 'drawn' })
+    await w.commit()
+  })
 
   await assertSucceeds(getDoc(ref('b', 'results', 'b')))
   await assertFails(getDoc(ref('b', 'results', 'c')))
@@ -77,9 +86,10 @@ test('完整流程的權限', async () => {
 
 const ref2 = (uid: string, ...p: string[]) => doc(as(uid), 'rooms', 'r2', ...p)
 const gift = (uid: string, hint: string, name: string) => {
-  const b = writeBatch(as(uid))
-  b.set(ref2(uid, 'hints', uid), { hint })
-  b.set(ref2(uid, 'gifts', uid), { name })
+  const db = as(uid)
+  const b = writeBatch(db)
+  b.set(doc(db, 'rooms/r2/hints', uid), { hint })
+  b.set(doc(db, 'rooms/r2/gifts', uid), { name })
   return b.commit()
 }
 
@@ -105,22 +115,33 @@ test('猜禮物模式的權限', async () => {
   await assertSucceeds(getDoc(ref2('b', 'gifts', 'b')))
 
   // 被移除後重新加入，填不同內容
-  const k = writeBatch(as('host'))
-  for (const p of ['members', 'hints', 'gifts']) k.delete(ref2('host', p, 'c'))
+  const hdb = as('host')
+  const k = writeBatch(hdb)
+  for (const p of ['members', 'hints', 'gifts']) k.delete(doc(hdb, 'rooms/r2', p, 'c'))
   await assertSucceeds(k.commit())
   await assertSucceeds(setDoc(ref2('c', 'members', 'c'), { nickname: 'c' }))
   await assertSucceeds(gift('c', 'ㄉㄉ', '燈'))
 
   await assertSucceeds(updateDoc(ref2('host'), { status: 'locked' }))
   await assertFails(gift('b', 'ㄅ', '襪子')) // 鎖定後不能改
+  const pairs2 = [['host', 'b'], ['b', 'c'], ['c', 'host']]
   const db = as('host')
   const batch = writeBatch(db)
-  for (const [g, r] of [['host', 'b'], ['b', 'c'], ['c', 'host']]) {
+  for (const [g, r] of pairs2) {
     batch.set(doc(db, 'rooms/r2/results', g), { receiverUid: r })
     batch.set(doc(db, 'rooms/r2/received', r), { hint: 'ㄅ' })
   }
   batch.update(doc(db, 'rooms/r2'), { status: 'drawn' })
-  await assertSucceeds(batch.commit())
+  await assertFails(batch.commit()) // 主辦人不能自己寫
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const w = writeBatch(ctx.firestore())
+    for (const [g, r] of pairs2) {
+      w.set(doc(ctx.firestore(), 'rooms/r2/results', g), { receiverUid: r })
+      w.set(doc(ctx.firestore(), 'rooms/r2/received', r), { hint: 'ㄅ' })
+    }
+    w.update(doc(ctx.firestore(), 'rooms/r2'), { status: 'drawn' })
+    await w.commit()
+  })
 
   await assertSucceeds(getDoc(ref2('b', 'received', 'b')))
   await assertFails(getDoc(ref2('b', 'received', 'c')))

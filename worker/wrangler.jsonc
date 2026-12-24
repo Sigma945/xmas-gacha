@@ -1,0 +1,7 @@
+// 抽籤 Worker（設計：docs/superpowers/specs/2026-12-24-server-draw-design.md）
+// 服務帳號金鑰用 `npx wrangler secret put FIREBASE_SERVICE_ACCOUNT --config worker/wrangler.jsonc` 設定，不寫在這裡
+{
+  "name": "xmas-gacha-draw",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01"
+}

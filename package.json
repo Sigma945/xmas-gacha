@@ -5,20 +5,23 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/draw.test.ts tests/balls.test.ts",
+    "test": "node --test tests/draw.test.ts tests/balls.test.ts tests/worker.test.ts",
     "dev": "vite",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-xmas \"node --test tests/rules.test.ts\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-xmas \"node --test tests/rules.test.ts\"",
+    "deploy:worker": "wrangler deploy --config worker/wrangler.jsonc"
   },
   "type": "module",
   "dependencies": {
     "firebase": "^12.19.0",
     "firebase-admin": "^14.7.0",
+    "jose": "^6.3.1",
     "vue": "^3.5.48",
     "vue-router": "^5.7.6"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.8",
@@ -27,6 +30,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vite": "^8.4.5",
-    "vue-tsc": "^3.4.4"
+    "vue-tsc": "^3.4.4",
+    "wrangler": "^4.177.0"
   }
 }

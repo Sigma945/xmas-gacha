@@ -3,3 +3,6 @@ dist
 .env
 .env.local
 *.log
+# Cloudflare Worker：wrangler 的暫存打包、本機 secret
+.wrangler
+.dev.vars

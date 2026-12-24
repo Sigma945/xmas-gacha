@@ -126,6 +126,11 @@ async function copyLink() {
   copied.value = true
 }
 const hasPair = (a: string, b: string) => exclusions.value.some((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a))
+// 每人最多 1 組互斥（避免主辦人用互斥指定配對，抽籤 Worker 也會再檢查）；已移除成員的互斥不算
+const paired = computed(() => {
+  const ids = new Set(members.value.map((m) => m.id))
+  return new Set(exclusions.value.filter((x) => ids.has(x.a) && ids.has(x.b)).flatMap((x) => [x.a, x.b]))
+})
 function addPair() {
   const { a, b } = pair.value
   run(() => api.addExclusion(props.id, a, b))
@@ -294,7 +299,7 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
     <section v-if="isHost && status !== 'revealed'" class="card border-4 border-amber-400">
       <h3 class="font-bold">主辦人</h3>
       <template v-if="status === 'open'">
-        <p class="text-sm">不能互抽的組合（情侶、室友）</p>
+        <p class="text-sm">不能互抽的組合（情侶、室友；每人最多 1 組）</p>
         <div v-for="x in exclusions" :key="x.id" class="flex justify-between">
           <span>{{ nameOf(x.a) }} ✕ {{ nameOf(x.b) }}</span>
           <button class="btn-sub" @click="run(() => api.removeExclusion(id, x.id))">刪除</button>
@@ -302,11 +307,11 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
         <form class="flex gap-2" @submit.prevent="addPair">
           <select v-for="k in ['a', 'b']" :key="k" v-model="pair[k]" class="field" required>
             <option value="" disabled>選人</option>
-            <option v-for="m in members" :key="m.id" :value="m.id">{{ m.nickname }}</option>
+            <option v-for="m in members" :key="m.id" :value="m.id" :disabled="paired.has(m.id)">{{ m.nickname }}</option>
           </select>
-          <button class="btn-sub" :disabled="!pair.a || !pair.b || pair.a === pair.b || hasPair(pair.a, pair.b)">新增</button>
+          <button class="btn-sub" :disabled="!pair.a || !pair.b || pair.a === pair.b || hasPair(pair.a, pair.b) || paired.has(pair.a) || paired.has(pair.b)">新增</button>
         </form>
-        <button class="btn" :disabled="busy || members.length < 3 || missing.length > 0" @click="run(() => api.startDraw(id, room?.mode))">開始抽籤（至少 3 人）</button>
+        <button class="btn" :disabled="busy || members.length < 3 || missing.length > 0" @click="run(() => api.startDraw(id))">開始抽籤（至少 3 人）</button>
         <p v-if="missing.length" class="text-sm">還有 {{ missing.length }} 人沒填禮物</p>
       </template>
       <button v-else-if="status === 'locked'" class="btn" :disabled="busy" @click="run(() => api.setStatus(id, 'open'))">抽籤中斷了？解除鎖定</button>

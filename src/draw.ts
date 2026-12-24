@@ -17,12 +17,38 @@ function shuffle<T>(list: T[]) {
   return a
 }
 
+// 能不能讓每個送禮者都配到不同的收禮者（二分圖完美配對，Kuhn 擴增路徑；人數少，O(n³) 綽綽有餘）
+export function solvable(ids: string[], ok: (giver: string, receiver: string) => boolean) {
+  const owner = new Map<string, string>() // 收禮者 → 目前配到的送禮者
+  const assign = (g: string, seen: Set<string>): boolean => ids.some((r) => {
+    if (!ok(g, r) || seen.has(r)) return false
+    seen.add(r)
+    const prev = owner.get(r)
+    if (prev !== undefined && !assign(prev, seen)) return false
+    owner.set(r, g)
+    return true
+  })
+  return ids.every((g) => assign(g, new Set()))
+}
+
 export function draw(ids: string[], exclusions: Exclusion[] = [], maxTries = 5000): Record<string, string> {
   if (ids.length < 3) throw new Error('至少要 3 個人才能抽籤')
   const blocked = new Set(exclusions.flatMap(({ a, b }) => [`${a}|${b}`, `${b}|${a}`]))
+  const ok = (g: string, r: string) => g !== r && !blocked.has(`${g}|${r}`)
+  // 互斥名單只有主辦人看得到：每人最多 1 組互斥，主辦人就沒辦法用互斥強制指定配對（4 人房最多偏到五成）
+  // 已移除成員的互斥、重複寫入的同一組不算
+  const members = new Set(ids)
+  const pairs = new Set(exclusions.filter(({ a, b }) => a !== b && members.has(a) && members.has(b)).map(({ a, b }) => [a, b].sort().join('|')))
+  const people = [...pairs].flatMap((p) => p.split('|'))
+  if (new Set(people).size < people.length) throw new Error('每個人最多只能設 1 組互斥')
+  // 不讓任何人被縮到只剩 1 個對象（3 人房設了互斥就會這樣）
+  if (ids.some((g) => ids.filter((r) => ok(g, r)).length < 2)) throw new Error('有人可以抽的對象少於 2 個，請減少互斥名單')
+  // 抽籤 Worker 每次只有 10 毫秒 CPU：一般房間洗牌幾次就抽到，先洗牌；試 20 次都不行才檢查有沒有解（大房間檢查本身就要幾十毫秒），沒解就不用試滿 maxTries 次
+  // ponytail: 有解但解很少時（例如每人都只剩 2 個對象），洗牌仍可能試滿 maxTries 次而超時；真的遇到再改成直接從配對結果隨機產生
   for (let t = 0; t < maxTries; t++) {
+    if (t === 20 && !solvable(ids, ok)) throw new Error('抽不出符合條件的結果，請減少互斥名單')
     const receivers = shuffle(ids)
-    if (ids.every((g, i) => g !== receivers[i] && !blocked.has(`${g}|${receivers[i]}`))) {
+    if (ids.every((g, i) => ok(g, receivers[i]))) {
       return Object.fromEntries(ids.map((g, i) => [g, receivers[i]]))
     }
   }

@@ -1,9 +1,8 @@
 import {
-  addDoc, collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, serverTimestamp, setDoc, updateDoc, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDocFromServer, serverTimestamp, setDoc, updateDoc, writeBatch,
   type Timestamp,
 } from 'firebase/firestore'
 import { db, ensureUser } from './firebase'
-import { draw, handOver, type Exclusion } from './draw'
 
 // Firestore 文件格式（對應 firestore.rules）
 export type Status = 'open' | 'locked' | 'drawn' | 'guessing' | 'revealed'
@@ -13,9 +12,9 @@ export type Room = { hostUid: string, title: string, budget: string, date: strin
 export type Member = { nickname: string }
 export type Result = { receiverUid: string }
 export type Guess = { giverUid?: string, answer?: string } // 抽人模式填 giverUid，猜禮物模式填 answer
-export type Hint = { hint: string }         // hints/{送禮者}：主辦人抽籤時讀
+export type Hint = { hint: string }         // hints/{送禮者}：主辦人看誰填好了、抽籤 Worker 轉交
 export type Gift = { name: string }         // gifts/{送禮者}：揭曉前只有本人讀得到
-export type Received = { hint: string }     // received/{收禮者}：抽籤時轉交
+export type Received = { hint: string }     // received/{收禮者}：抽籤 Worker 轉交
 
 const roomRef = (id: string) => doc(db, 'rooms', id)
 
@@ -58,27 +57,26 @@ export async function reveal(id: string) {
 export const guess = (id: string, uid: string, giverUid: string) => setDoc(doc(roomRef(id), 'guesses', uid), { giverUid })
 export const guessGift = (id: string, uid: string, answer: string) => setDoc(doc(roomRef(id), 'guesses', uid), { answer })
 
-export async function startDraw(id: string, mode: Mode = 'people') {
+// 抽籤交給 Worker（伺服器）計算並寫入，主辦人的瀏覽器看不到也寫不了配對
+const NO_RESPONSE = '抽籤服務沒有回應，請稍後再試'
+export async function startDraw(id: string) {
   // 先鎖名單，避免抽籤途中有人加入
   await setStatus(id, 'locked')
   try {
-    const members = await getDocsFromServer(collection(roomRef(id), 'members'))
-    const exclusions = await getDocsFromServer(collection(roomRef(id), 'exclusions'))
-    const result = draw(members.docs.map((d) => d.id), exclusions.docs.map((d) => d.data() as Exclusion))
-    const batch = writeBatch(db)
-    for (const [giver, receiverUid] of Object.entries(result)) {
-      batch.set(doc(roomRef(id), 'results', giver), { receiverUid })
+    const user = await ensureUser()
+    let res: Response
+    try {
+      res = await fetch(`${import.meta.env.VITE_DRAW_URL}/draw`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: id }),
+      })
+    } catch {
+      throw new Error(NO_RESPONSE) // 連不到，或被 Cloudflare 中斷（回應沒有 CORS 標頭）
     }
-    if (mode === 'gift') {
-      // 把送禮者的提示轉交給收禮者，收禮者看不到是誰送的；有人沒填會丟錯並解除鎖定
-      const hints = await getDocsFromServer(collection(roomRef(id), 'hints'))
-      const received = handOver(result, Object.fromEntries(hints.docs.map((d) => [d.id, (d.data() as Hint).hint])))
-      for (const [receiver, hint] of Object.entries(received)) batch.set(doc(roomRef(id), 'received', receiver), { hint })
-    }
-    batch.update(roomRef(id), { status: 'drawn' })
-    await batch.commit()
+    if (!res.ok) throw new Error((await res.json().catch(() => ({})) as { error?: string }).error ?? NO_RESPONSE)
   } catch (e) {
-    // 網路重送時 batch 其實已成功、只有重送被拒（results 不開放重寫，避免主辦人試寫偷看結果）
+    // Worker 其實成功但回應遺失、或連按兩次：伺服器上已經是 drawn 就當成功
     if ((await getDocFromServer(roomRef(id))).get('status') === 'drawn') return
     await setStatus(id, 'open')
     throw e
