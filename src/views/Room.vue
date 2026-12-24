@@ -41,6 +41,9 @@ const giftDraft = ref('')
 const saved = ref(false)
 
 const status = computed(() => room.value?.status)
+// 活動狀態：由 status 推出來，不另存欄位（舊房間也適用）
+const phase = computed(() => (status.value === 'open' ? '邀請中' : status.value === 'revealed' ? '結束' : '進行中'))
+const phaseBadge = { 邀請中: 'bg-emerald-100 text-emerald-700', 進行中: 'bg-amber-100 text-amber-700', 結束: 'bg-slate-200 text-slate-600' }
 const isHost = computed(() => room.value?.hostUid === uid.value)
 const isGift = computed(() => room.value?.mode === 'gift')
 const hintIds = computed(() => new Set(hints.value.map((h) => h.id)))
@@ -175,9 +178,13 @@ const riseDelay = (i: number) => ({ animationDelay: `${Math.round(Math.sqrt(Math
 
   <template v-else>
     <section class="card">
-      <h2 class="text-lg font-bold">{{ room.title }}</h2>
+      <div class="flex items-start justify-between gap-2">
+        <h2 class="text-lg font-bold">{{ room.title }}</h2>
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold" :class="phaseBadge[phase]">{{ phase }}</span>
+      </div>
       <p class="text-sm">預算 {{ room.budget }} 元・交換日 {{ room.date }}</p>
-      <button class="btn-sub" @click="copyLink">{{ copied ? '已複製' : '複製邀請連結' }}</button>
+      <!-- 抽籤後就不能加入，只在邀請中提供邀請連結 -->
+      <button v-if="status === 'open'" class="btn-sub" @click="copyLink">{{ copied ? '已複製' : '複製邀請連結' }}</button>
       <p class="text-xs text-slate-500">請固定用同一個瀏覽器開啟，換瀏覽器會認不出你。</p>
     </section>
 
